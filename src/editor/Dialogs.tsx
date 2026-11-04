@@ -412,6 +412,19 @@ export function SettingsDialog({
           <input type="checkbox" checked={settings.penOnly} onChange={(e) => onChange({ ...settings, penOnly: e.target.checked })} />
           <span><b>Pen only (Apple Pencil palm rejection)</b><br /><span className="muted small">Ignore finger touches on drawing surfaces once a stylus is used.</span></span>
         </label>
+        <label>Apple Pencil layout preference
+          <select className="input" value={settings.handPreference ?? 'right'} onChange={(e) => onChange({ ...settings, handPreference: e.target.value as 'right' | 'left' })}>
+            <option value="right">Right-handed writer (keys on right)</option>
+            <option value="left">Left-handed writer (keys on left)</option>
+          </select>
+        </label>
+        <label>Handwriting canvas height
+          <select className="input" value={settings.padHeight ?? 180} onChange={(e) => onChange({ ...settings, padHeight: +e.target.value })}>
+            <option value={180}>180px (Standard)</option>
+            <option value={240}>240px (Comfortable)</option>
+            <option value={320}>320px (Spacious ~35% screen)</option>
+          </select>
+        </label>
         <label>Convert handwriting after pausing for
           <select className="input" value={settings.autoCommitMs} onChange={(e) => onChange({ ...settings, autoCommitMs: +e.target.value })}>
             <option value={600}>0.6 s (fast writers)</option>

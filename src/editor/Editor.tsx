@@ -32,8 +32,26 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
   const [navOpen, setNavOpen] = useState(window.innerWidth > 900);
   const [findOpen, setFindOpen] = useState(false);
   const [dialog, setDialog] = useState<DialogName>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [translit, setTranslit] = useState(settings.transliterate);
   const [savedFlash, setSavedFlash] = useState('');
+
+  // Support iOS visualViewport when virtual keyboard opens
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.visualViewport) return;
+    const vv = window.visualViewport;
+    const update = () => {
+      document.documentElement.style.setProperty('--vv-height', `${vv.height}px`);
+      document.documentElement.style.setProperty('--vv-offset-top', `${vv.offsetTop}px`);
+    };
+    update();
+    vv.addEventListener('resize', update);
+    vv.addEventListener('scroll', update);
+    return () => {
+      vv.removeEventListener('resize', update);
+      vv.removeEventListener('scroll', update);
+    };
+  }, []);
 
   // Read-Aloud with character voices state
   const [ttsState, setTtsState] = useState<TTSState>({
@@ -233,20 +251,100 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
             )}
           </div>
 
-          <div className="topbar-divider" />
+          <div className="topbar-divider desktop-only" />
 
-          {/* Group 4: Utility Actions */}
+          {/* Group 4: Utility Actions & Responsive "More" Menu */}
           <div className="topbar-group topbar-utilities">
-            <button className="tb topbar-btn" onClick={() => setDialog('characters')}>Characters</button>
-            {stage === 'screenplay' && (
-              <button className="tb topbar-btn" onClick={() => setDialog('check')}>Check{issues > 0 && <span className="badge">{issues}</span>}</button>
-            )}
-            <button className="tb topbar-btn" onClick={() => setDialog('versions')}>Versions</button>
-            <button className="tb topbar-btn subtle-gold" onClick={() => setDialog('benchmark')} title="Handwriting recognition benchmark & calibration">🔬 HWR Lab</button>
             <button className="tb topbar-btn primary" onClick={() => setDialog('export')}>Export</button>
-            <button className="icon topbar-btn" onClick={() => setDialog('settings')} aria-label="Settings" title="Settings">⚙</button>
+            <button
+              className={'icon topbar-btn more-btn' + (moreOpen ? ' on' : '')}
+              onClick={() => setMoreOpen((v) => !v)}
+              aria-label="More options"
+              title="More options & tools"
+              aria-expanded={moreOpen}
+            >
+              •••
+              {issues > 0 && <span className="badge mini">{issues}</span>}
+            </button>
+            <div className="topbar-desktop-tools">
+              <button className="tb topbar-btn" onClick={() => setDialog('characters')}>Characters</button>
+              {stage === 'screenplay' && (
+                <button className="tb topbar-btn" onClick={() => setDialog('check')}>Check{issues > 0 && <span className="badge">{issues}</span>}</button>
+              )}
+              <button className="tb topbar-btn" onClick={() => setDialog('versions')}>Versions</button>
+              <button className="tb topbar-btn subtle-gold" onClick={() => setDialog('benchmark')} title="Handwriting recognition benchmark & calibration">🔬 HWR Lab</button>
+              <button className="icon topbar-btn" onClick={() => setDialog('settings')} aria-label="Settings" title="Settings">⚙</button>
+            </div>
           </div>
         </header>
+
+        {/* Responsive "More" Dropdown Menu */}
+        {moreOpen && (
+          <div className="topbar-more-backdrop" onClick={() => setMoreOpen(false)}>
+            <div className="topbar-more-menu" role="menu" onClick={(e) => e.stopPropagation()}>
+              <div className="menu-group-header">Screenplay Tools</div>
+              <button className="menu-item" onClick={() => { setMoreOpen(false); setDialog('characters'); }}>
+                <span>👥 Characters</span>
+              </button>
+              {stage === 'screenplay' && (
+                <button className="menu-item" onClick={() => { setMoreOpen(false); setDialog('check'); }}>
+                  <span>✓ Check Consistency</span>
+                  {issues > 0 && <span className="badge">{issues}</span>}
+                </button>
+              )}
+              <button className="menu-item" onClick={() => { setMoreOpen(false); setDialog('versions'); }}>
+                <span>🕒 Version History</span>
+              </button>
+              {stage === 'screenplay' && (
+                <button className="menu-item" onClick={() => { setMoreOpen(false); setFindOpen(true); }}>
+                  <span>⌕ Find & Replace</span>
+                </button>
+              )}
+              {stage === 'screenplay' && (
+                <button className="menu-item" onClick={() => { setMoreOpen(false); setView((v) => (v === 'write' ? 'board' : 'write')); }}>
+                  <span>🗂 Switch to {view === 'write' ? 'Cards Board' : 'Script View'}</span>
+                </button>
+              )}
+              {stage === 'screenplay' && (
+                <button className="menu-item" onClick={() => {
+                  setMoreOpen(false);
+                  if (ttsState.playing) {
+                    if (ttsState.paused) scriptReader.resume();
+                    else scriptReader.pause();
+                  } else {
+                    const targetScene = activeScene ?? script.scenes[0];
+                    if (targetScene) scriptReader.playScene(targetScene, script.language);
+                  }
+                }}>
+                  <span>🔊 {ttsState.playing ? (ttsState.paused ? 'Resume Read Aloud' : 'Pause Read Aloud') : 'Read Aloud with Voices'}</span>
+                </button>
+              )}
+              <button className="menu-item" onClick={() => { setMoreOpen(false); setDialog('benchmark'); }}>
+                <span>🔬 Handwriting Lab</span>
+              </button>
+              <div className="menu-divider" />
+              <div className="menu-group-header">The Writing Ladder</div>
+              <div className="menu-ladder-pills">
+                {(['idea', 'story', 'synopsis', 'treatment', 'screenplay'] as WritingStage[]).map((s) => (
+                  <button
+                    key={s}
+                    className={'menu-ladder-pill' + (stage === s ? ' on' : '')}
+                    onClick={() => { setMoreOpen(false); handleSelectStage(s); }}
+                  >
+                    {s.toUpperCase()}
+                  </button>
+                ))}
+              </div>
+              <div className="menu-divider" />
+              <button className="menu-item" onClick={() => { setMoreOpen(false); setDialog('title'); }}>
+                <span>📄 Title Page</span>
+              </button>
+              <button className="menu-item" onClick={() => { setMoreOpen(false); setDialog('settings'); }}>
+                <span>⚙ Settings & Calibration</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Pinned Idea Bar (Pinned across all stages) */}
         {stage !== 'idea' && (
@@ -292,6 +390,7 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
         ) : (
           <div className="workspace">
             {navOpen && <Navigator activeSceneId={activeSceneId} pages={pagesPerScene} onJump={(s) => jump(s.id)} />}
+            {navOpen && <div className="drawer-overlay nav-overlay" onClick={() => setNavOpen(false)} aria-hidden="true" />}
             <main className="main">
               {view === 'write' ? (
                 <div className="page" lang={script.language}>
@@ -304,7 +403,10 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
               )}
             </main>
             {panelOpen && view === 'write' && activeScene && (
-              <ScenePanel scene={activeScene} number={activeSceneIdx + 1} pages={pagesPerScene[activeSceneIdx]} onClose={() => setPanelOpen(false)} />
+              <>
+                <div className="drawer-overlay panel-overlay" onClick={() => setPanelOpen(false)} aria-hidden="true" />
+                <ScenePanel scene={activeScene} number={activeSceneIdx + 1} pages={pagesPerScene[activeSceneIdx]} onClose={() => setPanelOpen(false)} />
+              </>
             )}
           </div>
         )}

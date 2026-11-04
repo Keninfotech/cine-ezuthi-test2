@@ -103,14 +103,20 @@ export function ScenePanel({ scene, number, pages, onClose }: { scene: Scene; nu
     setErr('');
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const rec = new MediaRecorder(stream);
+      const preferredTypes = ['audio/mp4', 'audio/aac', 'audio/webm;codecs=opus', 'audio/webm'];
+      let selectedMime = '';
+      if (typeof MediaRecorder !== 'undefined' && typeof MediaRecorder.isTypeSupported === 'function') {
+        selectedMime = preferredTypes.find((t) => MediaRecorder.isTypeSupported(t)) || '';
+      }
+      const rec = selectedMime ? new MediaRecorder(stream, { mimeType: selectedMime }) : new MediaRecorder(stream);
       const chunks: Blob[] = [];
       const started = Date.now();
       const sceneId = scene.id;
       rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
       rec.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
+        const blobType = rec.mimeType || selectedMime || 'audio/mp4';
+        const blob = new Blob(chunks, { type: blobType });
         const id = uid();
         await putMedia({ id, scriptId: script.id, kind: 'memo', blob, createdAt: Date.now(), name: `Scene ${number} memo`, duration: (Date.now() - started) / 1000 });
         const sc = ops.get().scenes.find((s) => s.id === sceneId);
@@ -121,7 +127,12 @@ export function ScenePanel({ scene, number, pages, onClose }: { scene: Scene; nu
       setElapsed(0);
       setRecording({ rec, started });
     } catch (e) {
-      setErr('Microphone not available: ' + (e as Error).message);
+      const msg = (e as Error).message || String(e);
+      if ((e as Error).name === 'NotAllowedError' || /permission|denied/i.test(msg)) {
+        setErr('Microphone access was denied. Allow microphone in iPad Settings > Safari > Microphone.');
+      } else {
+        setErr('Microphone not available: ' + msg);
+      }
     }
   };
 

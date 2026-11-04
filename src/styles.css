@@ -537,10 +537,12 @@ button.big {
    SCREENPLAY EDITOR — PRO LAYOUT & HIERARCHY
    ========================================================================== */
 .editor {
-  height: 100dvh;
+  height: var(--vv-height, 100dvh);
+  max-height: var(--vv-height, 100dvh);
   display: flex;
   flex-direction: column;
   background: var(--bg-app);
+  overflow: hidden;
 }
 
 /* --- Topbar with Restrained Professional Hierarchy --- */
@@ -548,14 +550,14 @@ button.big {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 48px;
-  padding: 0 12px;
+  height: calc(48px + var(--safe-top, 0px));
+  padding: var(--safe-top, 0px) max(12px, var(--safe-right, 0px)) 0 max(12px, var(--safe-left, 0px));
   background: var(--bg-app);
   border-bottom: 1px solid var(--line);
   flex-wrap: nowrap;
   overflow-x: auto;
   scrollbar-width: none;
-  z-index: 10;
+  z-index: 20;
 }
 .topbar::-webkit-scrollbar { display: none; }
 
@@ -718,13 +720,15 @@ button.big {
 /* --- Contextual Formatting Toolbar (`elbar`) --- */
 .elbar {
   display: flex;
-  gap: 2px;
+  gap: 4px;
   align-items: center;
-  padding: 4px 16px;
+  padding: 4px max(16px, var(--safe-right, 0px)) 4px max(16px, var(--safe-left, 0px));
   background: #161822;
   border-bottom: 1px solid var(--line);
   overflow-x: auto;
   scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  flex-shrink: 0;
   min-height: 38px;
 }
 .elbar::-webkit-scrollbar { display: none; }
@@ -1159,7 +1163,7 @@ button.big {
 .status {
   display: flex;
   gap: 16px;
-  padding: 6px 16px;
+  padding: 6px max(16px, var(--safe-right, 0px)) max(6px, calc(6px + var(--safe-bottom, 0px))) max(16px, var(--safe-left, 0px));
   font-size: 11px;
   color: var(--muted);
   background: #101117;
@@ -1167,6 +1171,7 @@ button.big {
   white-space: nowrap;
   overflow: hidden;
   align-items: center;
+  flex-shrink: 0;
 }
 .status-stage-label b { color: var(--gold); }
 .status .save.saved { color: var(--ok); }
@@ -1601,41 +1606,362 @@ button.big {
 }
 
 /* ==========================================================================
-   RESPONSIVE DESIGN (DESKTOP FOCUS: 1366, 1440, 1920)
+   IPAD & RESPONSIVE DESIGN (744-834 portrait, 1024-1366 landscape, <=520 compact)
    ========================================================================== */
-@media (max-width: 1100px) {
+
+/* Drawer Backdrops */
+.drawer-overlay {
+  display: none;
+}
+
+/* More Menu Component */
+.topbar-more-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 49;
+  background: transparent;
+}
+.topbar-more-menu {
+  position: absolute;
+  top: calc(48px + var(--safe-top, 0px) + 4px);
+  right: max(12px, var(--safe-right, 0px));
+  width: 280px;
+  max-width: 90vw;
+  background: #181A26;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 16px 48px rgba(0,0,0,0.6);
+  padding: 8px;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: calc(100dvh - 70px);
+  overflow-y: auto;
+}
+.menu-group-header {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--gold);
+  padding: 6px 8px 2px;
+  letter-spacing: 0.06em;
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 8px 12px;
+  min-height: 44px;
+  border: none;
+  background: transparent;
+  color: var(--fg);
+  font-size: 14px;
+  border-radius: var(--radius-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.menu-item:hover, .menu-item:active {
+  background: var(--bg-surface);
+  color: var(--gold);
+}
+.menu-divider {
+  height: 1px;
+  background: var(--line);
+  margin: 6px 0;
+}
+.menu-ladder-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 6px;
+}
+.menu-ladder-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 6px 10px;
+  background: #101117;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--fg-secondary);
+  cursor: pointer;
+  min-height: 36px;
+}
+.menu-ladder-pill.on {
+  border-color: var(--gold);
+  color: var(--gold);
+  background: var(--gold-subtle);
+}
+
+/* iOS Add to Home Screen Banner */
+.ios-install-banner {
+  background: #1E202D;
+  border-bottom: 1px solid var(--gold);
+  color: var(--fg);
+  padding: 10px 16px;
+  padding-top: max(10px, var(--safe-top, 0px));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  z-index: 60;
+}
+.ios-install-banner b { color: var(--gold); }
+.ios-install-banner .banner-close {
+  color: var(--muted);
+  font-size: 18px;
+  padding: 6px 10px;
+  min-height: 44px;
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Handwriting Pad Additions */
+.pad-quickstart-banner {
+  background: #1A1C28;
+  border-bottom: 1px dashed var(--line);
+  padding: 6px 14px;
+  font-size: 12px;
+  color: var(--fg-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pad-quickstart-banner b { color: var(--gold); }
+.pad-body.lefty {
+  flex-direction: row-reverse;
+}
+.engine-pill {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 12px;
+  background: #101117;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.engine-pill.online {
+  color: var(--ok);
+  border-color: rgba(62, 175, 124, 0.4);
+}
+.engine-pill.offline {
+  color: var(--muted);
+}
+.nav-reorder-actions, .card-reorder-actions {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  margin-left: auto;
+}
+.icon-mini {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--muted);
+  border-radius: 3px;
+  font-size: 10px;
+  padding: 4px 6px;
+  cursor: pointer;
+  min-width: 28px;
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.icon-mini:hover:not(:disabled) {
+  color: var(--fg);
+  border-color: var(--line);
+  background: var(--bg-surface);
+}
+.icon-mini:disabled {
+  opacity: 0.2;
+  cursor: default;
+}
+
+/* Desktop and Landscape Breakpoint (>= 1024px) */
+@media (min-width: 1024px) {
+  .nav {
+    position: static;
+    box-shadow: none;
+    z-index: 1;
+    width: 260px;
+  }
   .panel {
-    position: fixed;
-    right: 0;
-    top: 0;
-    bottom: 0;
-    z-index: 30;
-    box-shadow: -8px 0 24px rgba(0,0,0,0.5);
+    position: static;
+    box-shadow: none;
+    z-index: 1;
+    width: 320px;
+  }
+  .topbar-desktop-tools {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .desktop-only {
+    display: block;
+  }
+  .more-btn {
+    display: none;
+  }
+  .drawer-overlay {
+    display: none !important;
   }
 }
-@media (max-width: 900px) {
+
+/* Tablet Portrait & Medium Screens (744px to 1023px) */
+@media (max-width: 1023px) {
+  .topbar-desktop-tools, .desktop-only {
+    display: none !important;
+  }
+  .stage-ladder-nav {
+    display: none;
+  }
+  .topbar-utilities .more-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .drawer-overlay {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(8, 9, 13, 0.65);
+    backdrop-filter: blur(2px);
+    z-index: 35;
+  }
   .nav {
     position: fixed;
     left: 0;
     top: 0;
     bottom: 0;
-    z-index: 30;
-    box-shadow: 8px 0 24px rgba(0,0,0,0.5);
+    z-index: 40;
+    width: 320px;
+    max-width: 85vw;
+    box-shadow: 8px 0 32px rgba(0,0,0,0.65);
+    padding-top: max(12px, var(--safe-top, 0px));
+    padding-left: max(0px, var(--safe-left, 0px));
   }
-  .stage-ladder-nav { display: none; }
+  .panel {
+    position: fixed;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    z-index: 40;
+    width: 340px;
+    max-width: 85vw;
+    box-shadow: -8px 0 32px rgba(0,0,0,0.65);
+    padding-top: max(12px, var(--safe-top, 0px));
+    padding-right: max(0px, var(--safe-right, 0px));
+  }
+  .page {
+    min-width: 580px;
+    max-width: 740px;
+    margin: 18px auto;
+  }
 }
-@media (max-width: 640px) {
+
+/* Compact Split-View & Slide-Over (<= 560px) */
+@media (max-width: 560px) {
   .page {
     margin: 0;
+    min-width: 100%;
+    max-width: 100%;
     min-height: 100%;
     border-radius: 0;
-    padding: 24px 16px 60px 40px;
+    padding: 20px 14px 60px 32px;
     font-size: 15px;
   }
-  .scene-num { left: -32px; width: 24px; font-size: 13px; }
+  .scene-num { left: -26px; width: 22px; font-size: 12px; }
   .shelf-header { display: none; }
   .script-card .open { grid-template-columns: 1fr auto; }
   .script-card-stats { display: none; }
+  .topbar { padding: 0 8px; }
+  .title-btn { max-width: 130px; }
+  .status { gap: 10px; font-size: 10px; }
+}
+
+/* Touch Targets: Pointer Coarse (iPad, Tablets, Mobile) */
+@media (pointer: coarse) {
+  button, [role="button"], select, a {
+    touch-action: manipulation;
+  }
+  .topbar-btn {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 8px 12px;
+  }
+  .button-pair .icon {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .elbar button {
+    min-height: 44px;
+    padding: 8px 16px;
+    font-size: 14px;
+  }
+  .cand {
+    min-height: 44px;
+    padding: 6px 14px;
+    font-size: 16px;
+  }
+  .cand.x {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .pad-keys button {
+    min-height: 48px;
+    font-size: 22px;
+  }
+  .pad-actions .icon {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .nav-btn {
+    min-height: 44px;
+    padding: 10px 12px;
+  }
+  .grip {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .icon-mini {
+    min-width: 38px;
+    min-height: 38px;
+    font-size: 13px;
+  }
+  .swatch {
+    width: 34px;
+    height: 34px;
+  }
+  .script-card .open {
+    padding: 14px 16px;
+  }
+  .script-card .delete-btn {
+    opacity: 0.85 !important;
+    font-size: 13px;
+    padding: 8px 12px;
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .scene .add-scene {
+    opacity: 0.8 !important;
+    min-height: 42px;
+    padding: 8px 14px;
+  }
+  /* Prevent iOS Safari auto-zoom on input focus */
+  input, textarea, select {
+    font-size: 16px !important;
+  }
+  .field textarea {
+    font-size: 16px !important;
+  }
 }
 
 @media print {

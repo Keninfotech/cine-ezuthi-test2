@@ -216,11 +216,13 @@ export function Field(p: Props) {
         cols={p.autoWidth ? 1 : undefined}
         value={p.value}
         placeholder={p.placeholder}
-        spellCheck
+        spellCheck={!ctx.translit}
         lang={ctx.lang}
         inputMode={ctx.penMode ? 'none' : 'text'}
         autoCapitalize="off"
         autoCorrect="off"
+        autoComplete="off"
+        data-writing-tools="false"
         onChange={handleChange}
         onKeyDown={onKeyDown}
         onFocus={() => {
