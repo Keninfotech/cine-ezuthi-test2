@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Lang, Stroke } from '../lib/types';
-import { LANG_NATIVE } from '../lib/types';
+import { LANG_LABEL, LANG_NATIVE } from '../lib/types';
 import { applyScratch, isScratchOut } from '../lib/ink';
 import { pickRecognizer, RecognitionUnavailable } from '../lib/recognizer';
 import { nextType } from '../lib/screenplay';
@@ -42,7 +42,13 @@ export function HandwritingPad({ onClose }: { onClose: () => void }) {
   const [cands, setCands] = useState<Cands | null>(null);
   const [consent, setConsent] = useState(false);
   const [engine, setEngine] = useState<string>('');
+  const [isOnline, setIsOnline] = useState<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
   const [listening, setListening] = useState(false);
+  const [padHeight, setPadHeight] = useState<number>(settings.padHeight || 180);
+  const [showQuickStart, setShowQuickStart] = useState<boolean>(() => {
+    return typeof localStorage !== 'undefined' ? !localStorage.getItem('cine_quickstart_seen') : true;
+  });
+
   const timer = useRef<number | undefined>(undefined);
   const strokesRef = useRef(strokes);
   strokesRef.current = strokes;
@@ -50,6 +56,23 @@ export function HandwritingPad({ onClose }: { onClose: () => void }) {
   const areaRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => () => clearTimeout(timer.current), []);
+
+  // Listen to network status changes to process queued ink automatically
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      if (strokesRef.current.length > 0) {
+        recognize();
+      }
+    };
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
 
   /** make sure there is somewhere to write into */
   const ensureTarget = () => {
@@ -68,7 +91,7 @@ export function HandwritingPad({ onClose }: { onClose: () => void }) {
     setBusy(true);
     setError(null);
     try {
-      const area = { width: areaRef.current?.clientWidth ?? 800, height: areaRef.current?.clientHeight ?? 200 };
+      const area = { width: areaRef.current?.clientWidth ?? 800, height: padHeight };
       let rec;
       try {
         rec = await pickRecognizer(lang, allowOnline);
@@ -80,6 +103,13 @@ export function HandwritingPad({ onClose }: { onClose: () => void }) {
         throw e;
       }
       setEngine(rec.onDevice ? 'On-device' : 'Online · ink only');
+
+      // If offline and using online recognizer, keep ink safely queued
+      if (!rec.onDevice && typeof navigator !== 'undefined' && !navigator.onLine) {
+        setError('Offline: ink saved. Will recognise automatically when reconnected.');
+        return;
+      }
+
       const [prim, eng] = await Promise.allSettled([
         rec.recognize(ink, lang, area),
         lang !== 'en' ? rec.recognize(ink, 'en', area) : Promise.resolve({ candidates: [] as string[], engine: '' }),
@@ -100,7 +130,12 @@ export function HandwritingPad({ onClose }: { onClose: () => void }) {
       const range = insertAtActive(ctx, top, { smartSpace: true });
       if (range) setCands({ primary, english, range, chosen: top });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const msg = e instanceof Error ? e.message : String(e);
+      if (/network|fetch|offline|failed to fetch/i.test(msg)) {
+        setError('Network offline: ink queued safely. Will recognise when reconnected.');
+      } else {
+        setError(msg);
+      }
     } finally {
       setBusy(false);
     }
@@ -164,16 +199,36 @@ export function HandwritingPad({ onClose }: { onClose: () => void }) {
       }
     };
     r.onend = () => setListening(false);
-    r.onerror = (e) => setError('Dictation: ' + e.error);
+    r.onerror = (e) => {
+      if (e.error === 'not-allowed') {
+        setError('Microphone permission denied. Allow in Settings > Safari > Microphone.');
+      } else if (e.error === 'service-not-allowed' || e.error === 'language-not-supported' || /iPad|iPhone/.test(navigator.userAgent)) {
+        setError(`iOS Speech may not support ${LANG_LABEL[lang]}. Tip: Use the microphone key on the iOS onscreen keyboard.`);
+      } else {
+        setError('Dictation: ' + e.error);
+      }
+    };
     speech.current = r;
     r.start();
     setListening(true);
   };
 
+  const cycleHeight = () => {
+    const next = padHeight <= 180 ? 260 : padHeight <= 260 ? 340 : 180;
+    setPadHeight(next);
+    ctx.updateSettings({ ...settings, padHeight: next });
+  };
+
+  const dismissQuick = () => {
+    setShowQuickStart(false);
+    try { localStorage.setItem('cine_quickstart_seen', '1'); } catch {}
+  };
+
   const langs: Lang[] = ctx.lang === 'en' ? ['en', 'ml', 'ta'] : [ctx.lang, 'en'];
+  const isLeftHanded = settings.handPreference === 'left';
 
   return (
-    <div className="pad" role="region" aria-label="Handwriting pad">
+    <div className={'pad' + (isLeftHanded ? ' pad-lefty' : '')} role="region" aria-label="Handwriting pad">
       <div className="pad-bar">
         <div className="seg" role="group" aria-label="Recognition language">
           {langs.map((l) => (
@@ -199,21 +254,50 @@ export function HandwritingPad({ onClose }: { onClose: () => void }) {
               <button className="cand x" onClick={discardLast} title="Remove what was just inserted" aria-label="Remove last word">✕</button>
             </>
           )}
-          {!busy && !error && !cands && <span className="muted">Write a word or phrase on the line. Scribble over ink to erase it.</span>}
+          {!busy && !error && !cands && (
+            <span className="muted pad-hint">
+              Write on the line. Pause to convert. Scratch-out over ink to erase.
+            </span>
+          )}
         </div>
         <div className="pad-actions">
+          <span className={'engine-pill ' + (isOnline ? 'online' : 'offline')} title="Recognition Engine Status">
+            {engine || (isOnline ? '● Online' : '○ Offline')}
+          </span>
+          <button className="icon" onClick={cycleHeight} title={`Pad size (${padHeight}px)`} aria-label="Resize pad">
+            ↕ {padHeight >= 300 ? 'Max' : padHeight >= 240 ? 'Med' : 'Std'}
+          </button>
           {Speech && (
             <button className={'icon' + (listening ? ' rec' : '')} onClick={toggleDictation} title="Dictate dialogue" aria-label="Dictate">
               🎙
             </button>
           )}
-          <button className="icon" onClick={() => setStrokes((s) => s.slice(0, -1))} title="Undo stroke" aria-label="Undo stroke">↶</button>
-          <button className="icon" onClick={() => { setStrokes([]); setError(null); }} title="Clear ink" aria-label="Clear ink">⌫ ink</button>
+          <button className="icon" onClick={() => setStrokes((s) => s.slice(0, -1))} title="Undo last stroke" aria-label="Undo stroke">↶</button>
+          <button className="icon" onClick={() => { setStrokes([]); setError(null); }} title="Clear canvas ink" aria-label="Clear ink">⌫ ink</button>
           <button className="icon" onClick={onClose} title="Hide pad" aria-label="Hide handwriting pad">▾</button>
         </div>
       </div>
-      <div className="pad-body">
-        <div className="pad-area" ref={areaRef}>
+
+      {showQuickStart && (
+        <div className="pad-quickstart-banner" role="status">
+          <span>✍️ <b>Apple Pencil:</b> Write anywhere on the pad. Pause to insert. Tap words above to replace. Scribble across to erase.</span>
+          <button className="link" onClick={dismissQuick}>Got it ✕</button>
+        </div>
+      )}
+
+      <div className={'pad-body' + (isLeftHanded ? ' lefty' : '')}>
+        {isLeftHanded && (
+          <div className="pad-keys">
+            {settings.autoCommitMs === 0 && (
+              <button className="primary" onClick={() => recognize()} disabled={!strokes.length || busy}>Convert</button>
+            )}
+            <button onClick={() => key('space')} aria-label="Space">␣</button>
+            <button onClick={() => key('backspace')} aria-label="Delete character">⌫</button>
+            <button onClick={() => key('enter')} aria-label="New line">⏎</button>
+          </div>
+        )}
+
+        <div className="pad-area" ref={areaRef} style={{ height: padHeight }}>
           <InkCanvas
             className="pad-canvas"
             ariaLabel="Write here"
@@ -253,14 +337,17 @@ export function HandwritingPad({ onClose }: { onClose: () => void }) {
             </div>
           )}
         </div>
-        <div className="pad-keys">
-          {settings.autoCommitMs === 0 && (
-            <button className="primary" onClick={() => recognize()} disabled={!strokes.length || busy}>Convert</button>
-          )}
-          <button onClick={() => key('space')} aria-label="Space">␣</button>
-          <button onClick={() => key('backspace')} aria-label="Delete character">⌫</button>
-          <button onClick={() => key('enter')} aria-label="New line">⏎</button>
-        </div>
+
+        {!isLeftHanded && (
+          <div className="pad-keys">
+            {settings.autoCommitMs === 0 && (
+              <button className="primary" onClick={() => recognize()} disabled={!strokes.length || busy}>Convert</button>
+            )}
+            <button onClick={() => key('space')} aria-label="Space">␣</button>
+            <button onClick={() => key('backspace')} aria-label="Delete character">⌫</button>
+            <button onClick={() => key('enter')} aria-label="New line">⏎</button>
+          </div>
+        )}
       </div>
       {engine && <div className="engine">{engine}</div>}
     </div>

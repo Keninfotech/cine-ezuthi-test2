@@ -101,10 +101,50 @@ export const onlineRecognizer: Recognizer = {
   },
 };
 
+// ---------- 3. Capacitor Native ML Kit Digital Ink Plugin (iOS / Android) ----------
+/**
+ * Slot for native Capacitor plugin bridging Google ML Kit Digital Ink Recognition.
+ * Fully on-device and offline on iOS and Android for Malayalam, Tamil, Telugu, Kannada, and English.
+ *
+ * TODO (App Store native build):
+ *   1. npm i @capacitor/core @capacitor/ios
+ *   2. import { registerPlugin } from '@capacitor/core';
+ *   3. const MLKitInk = registerPlugin<{
+ *        isAvailable(): Promise<{ available: boolean }>;
+ *        recognize(opts: { strokes: Stroke[]; lang: string; width: number; height: number }): Promise<{ candidates: string[] }>;
+ *      }>('MLKitDigitalInk');
+ */
+interface CapacitorWindow {
+  Capacitor?: {
+    isPluginAvailable?: (name: string) => boolean;
+    Plugins?: {
+      MLKitDigitalInk?: {
+        recognize: (opts: { strokes: Stroke[]; lang: string; width: number; height: number }) => Promise<{ candidates: string[] }>;
+      };
+    };
+  };
+}
+
+export const capacitorMlKitRecognizer: Recognizer = {
+  name: 'ML Kit Digital Ink (on-device)',
+  onDevice: true,
+  async recognize(strokes, lang, area) {
+    const cap = typeof window !== 'undefined' ? (window as unknown as CapacitorWindow).Capacitor : undefined;
+    const plugin = cap?.Plugins?.MLKitDigitalInk;
+    if (plugin) {
+      const res = await plugin.recognize({ strokes, lang: BCP47[lang], width: area.width, height: area.height });
+      return { candidates: res.candidates, engine: this.name };
+    }
+    throw new RecognitionUnavailable('ML Kit plugin not registered in this web container.');
+  },
+};
+
 export class RecognitionUnavailable extends Error {}
 
 /** Pick the best available engine for a language. */
 export async function pickRecognizer(lang: Lang, allowOnline: boolean): Promise<Recognizer> {
+  const cap = typeof window !== 'undefined' ? (window as unknown as CapacitorWindow).Capacitor : undefined;
+  if (cap?.isPluginAvailable?.('MLKitDigitalInk')) return capacitorMlKitRecognizer;
   if (await nativeSupport(lang)) return nativeRecognizer;
   if (allowOnline) return onlineRecognizer;
   throw new RecognitionUnavailable(
