@@ -173,6 +173,9 @@ export interface Settings {
   calibration: Record<Lang, number>;
   seenWelcome: boolean;
   donateHandwriting?: boolean;
+  handPreference?: 'right' | 'left';
+  padHeight?: number;
+  backupReminderDismissedAt?: number;
 }
 
 export const uid = () =>

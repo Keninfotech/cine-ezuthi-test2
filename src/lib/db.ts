@@ -126,6 +126,8 @@ export const DEFAULT_SETTINGS: Settings = {
   penOnly: false,
   calibration: DEFAULT_CALIBRATION,
   seenWelcome: false,
+  handPreference: 'right',
+  padHeight: 180,
 };
 
 export async function loadSettings(): Promise<Settings> {
