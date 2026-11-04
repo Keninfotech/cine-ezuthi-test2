@@ -150,6 +150,9 @@ export function useScriptState(initial: Script) {
         requestFocus(b.id, text.length);
         return b.id;
       },
+      deleteBlock(sceneId: string, blockId: string) {
+        commit(mapScene(cur(), sceneId, (sc) => ({ ...sc, blocks: sc.blocks.filter((b) => b.id !== blockId) })), true);
+      },
       /** Backspace at start of a block: merge into the previous block (or focus heading). */
       mergeWithPrevious(sceneId: string, blockId: string) {
         const sc = findScene(sceneId);

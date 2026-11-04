@@ -15,19 +15,24 @@ import { CharactersDialog, ConsistencyDialog, ExportDialog, FindBar, SettingsDia
 import { BenchmarkDialog } from './BenchmarkDialog';
 import { WritingLadder } from './WritingLadder';
 import { PinnedIdeaBar } from './PinnedIdeaBar';
+import { TabletPageWriter } from './TabletPageWriter';
+import { isTablet } from '../lib/device';
 
 type DialogName = 'characters' | 'check' | 'versions' | 'export' | 'title' | 'settings' | 'benchmark' | null;
 
 const TOOL_TYPES: ElementType[] = ['action', 'character', 'parenthetical', 'dialogue', 'transition'];
 const isTouch = typeof window !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+const isTabDevice = typeof window !== 'undefined' && isTablet();
 
 export function Editor({ initial, settings, onSettings, onBack }: { initial: Script; settings: Settings; onSettings: (s: Settings) => void; onBack: () => void }) {
   const { script, ops, saveState, focusReq, requestFocus, undo, redo, canUndo, canRedo } = useScriptState(initial);
   const active = useRef<ActiveField | null>(null);
+  const pageRef = useRef<HTMLDivElement | null>(null);
   const [activeIds, setActiveIds] = useState<{ sceneId: string; fieldId: string } | null>(null);
   const [stage, setStage] = useState<WritingStage>(script.stage ?? 'screenplay');
   const [view, setView] = useState<'write' | 'board'>('write');
-  const [padOpen, setPadOpen] = useState(isTouch);
+  const [pagePenMode, setPagePenMode] = useState(isTabDevice);
+  const [padOpen, setPadOpen] = useState(!isTabDevice && isTouch);
   const [panelOpen, setPanelOpen] = useState(!isTouch && window.innerWidth > 1180);
   const [navOpen, setNavOpen] = useState(window.innerWidth > 900);
   const [findOpen, setFindOpen] = useState(false);
@@ -87,7 +92,7 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
 
   const ctx: EditorCtx = {
     script, settings, updateSettings: onSettings, ops, focusReq, requestFocus, active, setActive,
-    penMode: padOpen, translit, lang: script.language, characters, locations,
+    penMode: padOpen || (isTabDevice && pagePenMode), translit, lang: script.language, characters, locations,
   };
 
   const activeSceneId = activeIds?.sceneId ?? script.scenes[0]?.id ?? null;
@@ -366,7 +371,24 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
                 {script.language === 'ml' ? 'അ' : script.language === 'ta' ? 'அ' : script.language === 'te' ? 'అ' : script.language === 'kn' ? 'ಅ' : 'A'} ← a
               </button>
             )}
-            <button onPointerDown={keep} className={'pen-toggle' + (padOpen ? ' on' : '')} onClick={() => setPadOpen((v) => !v)} aria-pressed={padOpen} title="Handwriting pad (⇧⌘E)">
+            {isTabDevice && (
+              <button
+                onPointerDown={keep}
+                className={'page-pen-toggle' + (pagePenMode ? ' on' : '')}
+                onClick={() => setPagePenMode((v) => !v)}
+                aria-pressed={pagePenMode}
+                title="Full-Page Apple Pencil Writing Mode"
+              >
+                ✍️ {pagePenMode ? 'Page Writing ON' : 'Page Writing'}
+              </button>
+            )}
+            <button
+              onPointerDown={keep}
+              className={'pen-toggle' + (padOpen ? ' on' : '')}
+              onClick={() => setPadOpen((v) => !v)}
+              aria-pressed={padOpen}
+              title="Handwriting pad (⇧⌘E)"
+            >
               ✍ Write by hand
             </button>
             <button onPointerDown={keep} className={panelOpen ? 'on' : ''} onClick={() => setPanelOpen((v) => !v)} aria-pressed={panelOpen}>Scene notes</button>
@@ -393,7 +415,17 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
             {navOpen && <div className="drawer-overlay nav-overlay" onClick={() => setNavOpen(false)} aria-hidden="true" />}
             <main className="main">
               {view === 'write' ? (
-                <div className="page" lang={script.language}>
+                <div className="page" ref={pageRef} lang={script.language} style={{ position: 'relative' }}>
+                  {isTabDevice && pagePenMode && (
+                    <TabletPageWriter
+                      pageRef={pageRef}
+                      script={script}
+                      lang={script.language}
+                      ops={ops}
+                      penOnly={settings.penOnly}
+                      onExitTabletMode={() => setPagePenMode(false)}
+                    />
+                  )}
                   {script.scenes.map((s, i) => (
                     <SceneView key={s.id} scene={s} number={i + 1} pages={pagesPerScene[i]} />
                   ))}

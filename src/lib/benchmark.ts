@@ -169,6 +169,22 @@ export const BENCHMARK_SAMPLES: BenchmarkSample[] = [
       makeStroke([[275, 80], [285, 75], [275, 95], [285, 105]]), // s
     ],
   },
+  {
+    id: 'hi_sample_1',
+    name: 'Hindi Pure: नमस्ते (Hello)',
+    language: 'hi',
+    groundTruth: 'नमस्ते',
+    isMixed: false,
+    area: { width: 360, height: 160 },
+    strokes: [
+      makeStroke([[40, 60], [40, 105], [55, 60], [70, 105]]), // न
+      makeStroke([[90, 80], [105, 80], [105, 105]]), // म
+      makeStroke([[130, 80], [145, 80], [145, 105]]), // स्
+      makeStroke([[170, 60], [170, 105]]), // त
+      makeStroke([[170, 60], [185, 45]]), // े
+      makeStroke([[30, 50], [195, 50]]), // शिरोरेखा (top bar)
+    ],
+  },
 ];
 
 /**

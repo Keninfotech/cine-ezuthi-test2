@@ -246,11 +246,45 @@ export function TitlePageDialog({ onClose }: { onClose: () => void }) {
   const tp = script.titlePage;
   const set = (k: keyof Script['titlePage'], v: string) =>
     ops.update((s) => ({ ...s, title: k === 'title' ? v : s.title, titlePage: { ...s.titlePage, [k]: v } }), false);
+
+  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        set('logoUrl', reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
   return (
     <Modal title="Title page" onClose={onClose}>
       <div className="form">
         <label>Title<input className="input" value={tp.title} onChange={(e) => set('title', e.target.value)} /></label>
-        <label>Written by<input className="input" value={tp.writtenBy} onChange={(e) => set('writtenBy', e.target.value)} /></label>
+        <label>Written by<input className="input" value={tp.writtenBy} onChange={(e) => set('writtenBy', e.target.value)} placeholder="Screenwriter name" /></label>
+        <label>Directed by<input className="input" value={tp.director ?? ''} onChange={(e) => set('director', e.target.value)} placeholder="Director name" /></label>
+        
+        <div>
+          <div className="lbl" style={{ marginBottom: 6 }}>Studio / Production Logo</div>
+          <div className="export-logo-row">
+            {tp.logoUrl ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <img src={tp.logoUrl} alt="Logo preview" className="export-logo-thumb" />
+                <button type="button" className="link danger" onClick={() => set('logoUrl', '')}>Remove logo</button>
+              </div>
+            ) : (
+              <label style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 12px', background: '#202332', border: '1px solid #303344', borderRadius: 6, fontSize: 13, color: '#F1F0EC' }}>
+                📷 Upload Studio Logo…
+                <input type="file" accept="image/*" hidden onChange={handleLogoUpload} />
+              </label>
+            )}
+          </div>
+          <p className="muted small" style={{ marginTop: 4 }}>Shown centered at the top of the title/cover page.</p>
+        </div>
+
         <label>Based on<input className="input" value={tp.basedOn} onChange={(e) => set('basedOn', e.target.value)} placeholder="Optional" /></label>
         <label>Draft / date<input className="input" value={tp.draftDate} onChange={(e) => set('draftDate', e.target.value)} /></label>
         <label>Contact<textarea className="input" rows={3} value={tp.contact} onChange={(e) => set('contact', e.target.value)} placeholder="Phone, email, agent" /></label>
@@ -262,9 +296,10 @@ export function TitlePageDialog({ onClose }: { onClose: () => void }) {
 // ---------------- Export ----------------
 
 export function ExportDialog({ onClose, sceneId }: { onClose: () => void; sceneId: string | null }) {
-  const { script, settings } = useEditor();
+  const { script, settings, ops } = useEditor();
   const [titlePage, setTitlePage] = useState(true);
   const [numbered, setNumbered] = useState(true);
+  const [showCoverOptions, setShowCoverOptions] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const [pass, setPass] = useState('');
   const [pass2, setPass2] = useState('');
@@ -273,16 +308,86 @@ export function ExportDialog({ onClose, sceneId }: { onClose: () => void; sceneI
   const name = safeName(script.title);
   const sceneNo = sceneId ? script.scenes.findIndex((s) => s.id === sceneId) + 1 : 0;
 
+  const updateTitlePage = (k: keyof Script['titlePage'], v: string) => {
+    ops.update((s) => ({ ...s, title: k === 'title' ? v : s.title, titlePage: { ...s.titlePage, [k]: v } }), false);
+  };
+
+  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        updateTitlePage('logoUrl', reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
   return (
     <Modal title="Export & Share Screenplay" onClose={onClose} wide>
       <div className="export-grid">
         <section>
           <h4>Screenplay Formats</h4>
-          <div className="row" style={{ marginTop: 4, marginBottom: 8 }}>
-            <label className="small"><input type="checkbox" checked={titlePage} onChange={(e) => setTitlePage(e.target.checked)} /> Title page</label>{' '}
+          <div className="row" style={{ marginTop: 4, marginBottom: 8, flexWrap: 'wrap' }}>
+            <label className="small"><input type="checkbox" checked={titlePage} onChange={(e) => setTitlePage(e.target.checked)} /> Front / Title page</label>{' '}
             <label className="small"><input type="checkbox" checked={numbered} onChange={(e) => setNumbered(e.target.checked)} /> Scene numbers</label>
+            {titlePage && (
+              <button
+                type="button"
+                className="link small"
+                style={{ marginLeft: 6 }}
+                onClick={() => setShowCoverOptions((v) => !v)}
+              >
+                {showCoverOptions ? 'Hide cover options ▲' : 'Customize Director & Logo ▼'}
+              </button>
+            )}
           </div>
-          <div className="stack">
+
+          {titlePage && showCoverOptions && (
+            <div className="export-frontpage-card">
+              <div style={{ fontSize: 12, fontWeight: 600, color: '#D5A64A' }}>Cover / Front Page Details</div>
+              <label className="small">
+                Director&apos;s name
+                <input
+                  className="input"
+                  value={script.titlePage.director ?? ''}
+                  onChange={(e) => updateTitlePage('director', e.target.value)}
+                  placeholder="e.g. Mani Ratnam"
+                />
+              </label>
+              <label className="small">
+                Written by
+                <input
+                  className="input"
+                  value={script.titlePage.writtenBy ?? ''}
+                  onChange={(e) => updateTitlePage('writtenBy', e.target.value)}
+                  placeholder="Screenwriter name"
+                />
+              </label>
+              <div>
+                <span className="small muted">Production / Studio Logo:</span>
+                <div className="export-logo-row" style={{ marginTop: 4 }}>
+                  {script.titlePage.logoUrl ? (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <img src={script.titlePage.logoUrl} alt="Logo" className="export-logo-thumb" />
+                      <button type="button" className="link danger small" onClick={() => updateTitlePage('logoUrl', '')}>
+                        Remove logo
+                      </button>
+                    </div>
+                  ) : (
+                    <label style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px', background: '#202332', border: '1px solid #303344', borderRadius: 6, fontSize: 12, color: '#F1F0EC' }}>
+                      📷 Add Studio Logo
+                      <input type="file" accept="image/*" hidden onChange={handleLogoUpload} />
+                    </label>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="stack" style={{ marginTop: 10 }}>
             <button className="primary" onClick={() => printPDF(script, { titlePage, numbered })}>
               PDF <span className="muted small">— opens print, choose “Save as PDF”</span>
             </button>
@@ -318,12 +423,18 @@ export function ExportDialog({ onClose, sceneId }: { onClose: () => void; sceneI
               <div className="pdf-preview-sheet" lang={script.language}>
                 {titlePage && (
                   <div style={{ textAlign: 'center', marginBottom: 36, borderBottom: '1px solid #ccc', paddingBottom: 24 }}>
+                    {script.titlePage.logoUrl && (
+                      <div style={{ marginBottom: 16 }}>
+                        <img src={script.titlePage.logoUrl} alt="Studio Logo" style={{ maxHeight: 60, maxWidth: 160, objectFit: 'contain' }} />
+                      </div>
+                    )}
                     <h2 style={{ textDecoration: 'underline', textTransform: 'uppercase', marginBottom: 12 }}>
                       {script.titlePage.title || script.title}
                     </h2>
                     {script.titlePage.writtenBy && <p>Written by<br /><b>{script.titlePage.writtenBy}</b></p>}
-                    {script.titlePage.basedOn && <p style={{ fontSize: 11, fontStyle: 'italic' }}>Based on: {script.titlePage.basedOn}</p>}
-                    {script.titlePage.draftDate && <p style={{ fontSize: 11, color: '#555' }}>{script.titlePage.draftDate}</p>}
+                    {script.titlePage.director && <p style={{ marginTop: 12 }}>Directed by<br /><b>{script.titlePage.director}</b></p>}
+                    {script.titlePage.basedOn && <p style={{ fontSize: 11, fontStyle: 'italic', marginTop: 12 }}>Based on: {script.titlePage.basedOn}</p>}
+                    {script.titlePage.draftDate && <p style={{ fontSize: 11, color: '#555', marginTop: 12 }}>{script.titlePage.draftDate}</p>}
                     {script.titlePage.contact && <p style={{ fontSize: 10, color: '#666', whiteSpace: 'pre-wrap', marginTop: 16 }}>{script.titlePage.contact}</p>}
                   </div>
                 )}
@@ -450,8 +561,8 @@ export function SettingsDialog({
         </label>
 
         <h4>Page Count Calibration (Script-Aware)</h4>
-        <p className="muted small">1 page ≈ 1 minute is calibrated for Latin scripts. Malayalam, Tamil, Telugu, and Kannada glyphs are wider, so each is weighted higher than a standard Courier character. Calibrate if your printed screenplay differs.</p>
-        {(['ml', 'ta', 'te', 'kn'] as const).map((l) => (
+        <p className="muted small">1 page ≈ 1 minute is calibrated for Latin scripts. Malayalam, Tamil, Telugu, Kannada, and Hindi glyphs are wider, so each is weighted higher than a standard Courier character. Calibrate if your printed screenplay differs.</p>
+        {(['ml', 'ta', 'te', 'kn', 'hi'] as const).map((l) => (
           <label key={l} className="slider">
             {LANG_LABEL[l]} width factor: ×{(cal[l] ?? DEFAULT_CALIBRATION[l]).toFixed(2)}
             <input type="range" min={1} max={2.2} step={0.05} value={cal[l] ?? DEFAULT_CALIBRATION[l]} onChange={(e) => onChange({ ...settings, calibration: { ...cal, [l]: +e.target.value } })} />

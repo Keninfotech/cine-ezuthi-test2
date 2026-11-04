@@ -12,6 +12,9 @@ import { Modal } from '../ui/Modal';
 const TIME_OPTIONS: Record<string, string[]> = {
   ml: ['പകൽ', 'രാത്രി', 'രാവിലെ', 'വൈകുന്നേരം', 'DAY', 'NIGHT', 'CONTINUOUS'],
   ta: ['பகல்', 'இரவு', 'காலை', 'மாலை', 'DAY', 'NIGHT', 'CONTINUOUS'],
+  te: ['పగలు', 'రాత్రి', 'ఉదయం', 'సాయంత్రం', 'DAY', 'NIGHT', 'CONTINUOUS'],
+  kn: ['ದಿನ', 'ರಾತ್ರಿ', 'ಬೆಳಿಗ್ಗೆ', 'ಸಂಜೆ', 'DAY', 'NIGHT', 'CONTINUOUS'],
+  hi: ['दिन', 'रात', 'सुबह', 'शाम', 'दोपहर', 'DAY', 'NIGHT', 'CONTINUOUS'],
   en: ['DAY', 'NIGHT', 'MORNING', 'EVENING', 'CONTINUOUS', 'LATER'],
 };
 
@@ -50,8 +53,8 @@ function matcher(lang: string) {
     const v = value.trim().toLowerCase();
     if (!v) return true;
     if (candidate.toLowerCase().startsWith(v)) return candidate !== value;
-    if ((lang === 'ml' || lang === 'ta') && canTransliterate(lang) && /[a-z]/i.test(v)) {
-      const t = transliterate(value.trim(), lang).replace(/[്്ംൻൽർൾൺ]$/, '');
+    if (canTransliterate(lang as any) && /[a-z]/i.test(v)) {
+      const t = transliterate(value.trim(), lang as any).replace(/[്്ംൻൽർൾൺं्]$/, '');
       return t.length > 0 && candidate.startsWith(t);
     }
     return false;

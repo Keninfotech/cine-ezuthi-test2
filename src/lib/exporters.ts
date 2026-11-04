@@ -4,17 +4,20 @@ import { breakdown, cueName } from './screenplay';
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
 
 const FONT_STACK =
-  "'Courier Prime','Courier New',Courier,'Noto Sans Malayalam','Manjari','Malayalam Sangam MN','Kartika','Noto Sans Tamil','Tamil Sangam MN','Latha','Noto Sans Kannada','Kedage','Mallige','Tunga','Noto Sans Telugu','Gautami',monospace";
+  "'Courier Prime','Courier New',Courier,'Noto Sans Devanagari','Mangal','Kohinoor Devanagari','Noto Sans Malayalam','Manjari','Malayalam Sangam MN','Kartika','Noto Sans Tamil','Tamil Sangam MN','Latha','Noto Sans Kannada','Kedage','Mallige','Tunga','Noto Sans Telugu','Gautami','Nirmala UI',monospace";
 
 /** Screenplay CSS, shared by print/PDF and Word export. Industry layout on US Letter. */
 export const SCREENPLAY_CSS = `
 @page { size: Letter; margin: 1in 1in 1in 1in; }
 body { font-family: ${FONT_STACK}; font-size: 12pt; line-height: 1.25; color: #000; background: #fff; margin: 0; padding-left: 0.5in; }
 .title-page { height: 9in; display: flex; flex-direction: column; page-break-after: always; }
-.title-page .t-main { margin-top: 3in; text-align: center; }
-.title-page h1 { font-size: 14pt; text-transform: uppercase; text-decoration: underline; margin: 0 0 24pt; font-weight: normal; }
-.title-page .t-by { text-align: center; }
-.title-page .t-contact { margin-top: auto; white-space: pre-wrap; }
+.title-page .t-main { margin-top: 1.8in; text-align: center; }
+.title-page .t-logo { text-align: center; margin-bottom: 24pt; }
+.title-page .t-logo img { max-width: 2.5in; max-height: 1.3in; object-fit: contain; }
+.title-page h1 { font-size: 14pt; text-transform: uppercase; text-decoration: underline; margin: 0 0 20pt; font-weight: normal; }
+.title-page .t-by { text-align: center; margin: 12pt 0; }
+.title-page .t-director { text-align: center; margin: 16pt 0 12pt; }
+.title-page .t-contact { margin-top: auto; white-space: pre-wrap; font-size: 10pt; }
 .scene { page-break-inside: auto; }
 .heading { position: relative; text-transform: uppercase; font-weight: bold; margin: 24pt 0 12pt; page-break-after: avoid; }
 .heading .num { position: absolute; left: -0.5in; width: 0.4in; }
@@ -39,9 +42,14 @@ function sceneHTML(s: Scene, n: number, numbered: boolean) {
 
 export function titlePageHTML(script: Script) {
   const t = script.titlePage;
+  const logo = t.logoUrl ? `<div class="t-logo"><img src="${t.logoUrl.replace(/"/g, '&quot;')}" alt="Production Logo"></div>` : '';
+  const director = t.director ? `<p class="t-director">Directed by<br><br><b>${esc(t.director)}</b></p>` : '';
   return `<div class="title-page">
-  <div class="t-main"><h1>${esc(t.title || script.title)}</h1>
-  ${t.writtenBy ? `<p class="t-by">Written by<br><br>${esc(t.writtenBy)}</p>` : ''}
+  <div class="t-main">
+  ${logo}
+  <h1>${esc(t.title || script.title)}</h1>
+  ${t.writtenBy ? `<p class="t-by">Written by<br><br><b>${esc(t.writtenBy)}</b></p>` : ''}
+  ${director}
   ${t.basedOn ? `<p class="t-by"><br>${esc(t.basedOn)}</p>` : ''}</div>
   <div class="t-contact">${esc([t.contact, t.draftDate].filter(Boolean).join('\n\n'))}</div>
 </div>`;
@@ -120,6 +128,7 @@ export function toFountain(script: Script): string {
   const tp = [
     `Title: ${t.title || script.title}`,
     t.writtenBy && `Credit: Written by\nAuthor: ${t.writtenBy}`,
+    t.director && `Credit: Directed by\nAuthor: ${t.director}`,
     t.basedOn && `Source: ${t.basedOn}`,
     t.draftDate && `Draft date: ${t.draftDate}`,
     t.contact && `Contact:\n${t.contact.split('\n').map((l) => '    ' + l).join('\n')}`,

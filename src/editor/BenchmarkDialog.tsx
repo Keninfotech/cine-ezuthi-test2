@@ -22,7 +22,7 @@ export function BenchmarkDialog({ onClose }: { onClose: () => void }) {
   // Live calibration state
   const [calibStrokes, setCalibStrokes] = useState<Stroke[]>([]);
   const [calibTarget, setCalibTarget] = useState<string>(
-    lang === 'ta' ? 'நன்றி நண்பா' : 'മഴ പെയ്യുന്നു',
+    lang === 'ta' ? 'நன்றி நண்பா' : lang === 'te' ? 'నమస్కారం' : lang === 'kn' ? 'ನಮಸ್ಕಾರ' : lang === 'hi' ? 'नमस्ते दोस्त' : 'മഴ പെയ്യുന്നു',
   );
   const [calibRecognized, setCalibRecognized] = useState<string>('');
   const [calibBusy, setCalibBusy] = useState(false);

@@ -49,7 +49,7 @@ class ScriptReader {
     }
 
     const voices = this.synth?.getVoices() ?? [];
-    const langCode = lang === 'ml' ? 'ml' : lang === 'ta' ? 'ta' : lang === 'te' ? 'te' : lang === 'kn' ? 'kn' : 'en';
+    const langCode = lang === 'ml' ? 'ml' : lang === 'ta' ? 'ta' : lang === 'te' ? 'te' : lang === 'kn' ? 'kn' : lang === 'hi' ? 'hi' : 'en';
     const langVoice = voices.find((v) => v.lang.toLowerCase().startsWith(langCode)) ??
       voices.find((v) => v.lang.toLowerCase().includes('in')) ??
       null;

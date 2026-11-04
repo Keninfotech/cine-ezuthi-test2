@@ -30,7 +30,7 @@ const Speech: SpeechCtor | undefined =
   (window as unknown as { SpeechRecognition?: SpeechCtor }).SpeechRecognition ??
   (window as unknown as { webkitSpeechRecognition?: SpeechCtor }).webkitSpeechRecognition;
 
-const SPEECH_LANG: Record<Lang, string> = { ml: 'ml-IN', ta: 'ta-IN', te: 'te-IN', kn: 'kn-IN', en: 'en-IN' };
+const SPEECH_LANG: Record<Lang, string> = { ml: 'ml-IN', ta: 'ta-IN', te: 'te-IN', kn: 'kn-IN', hi: 'hi-IN', en: 'en-IN' };
 
 export function HandwritingPad({ onClose }: { onClose: () => void }) {
   const ctx = useEditor();
@@ -224,7 +224,7 @@ export function HandwritingPad({ onClose }: { onClose: () => void }) {
     try { localStorage.setItem('cine_quickstart_seen', '1'); } catch {}
   };
 
-  const langs: Lang[] = ctx.lang === 'en' ? ['en', 'ml', 'ta'] : [ctx.lang, 'en'];
+  const langs: Lang[] = ctx.lang === 'en' ? ['en', 'ml', 'ta', 'te', 'kn', 'hi'] : [ctx.lang, 'en'];
   const isLeftHanded = settings.handPreference === 'left';
 
   return (

@@ -1,0 +1,614 @@
+import { useEffect, useRef, useState, useCallback } from 'react';
+import type { ElementType, Lang, Script, Stroke } from '../lib/types';
+import type { ScriptOps } from './useScriptState';
+import { pickRecognizer } from '../lib/recognizer';
+import { isScratchOut, applyScratch, drawStrokes } from '../lib/ink';
+
+interface Props {
+  pageRef: React.RefObject<HTMLDivElement | null>;
+  script: Script;
+  lang: Lang;
+  ops: ScriptOps;
+  penOnly?: boolean;
+  onLanguageChange?: (l: Lang) => void;
+  onExitTabletMode?: () => void;
+}
+
+interface FloatingCandidates {
+  x: number;
+  y: number;
+  candidates: string[];
+  chosen: string;
+  sceneId: string;
+  blockId?: string;
+  isHeading?: boolean;
+  blockType: ElementType;
+}
+
+const SCENE_START = /^(INT|EXT|I\/E|INT\.?\/EXT)[.\s]/i;
+
+const LANG_LABELS: Record<Lang, string> = {
+  kn: 'ಕನ್ನಡ',
+  ml: 'മലയാളം',
+  ta: 'தமிழ்',
+  te: 'తెలుగు',
+  hi: 'हिन्दी',
+  en: 'English',
+};
+
+export function TabletPageWriter({
+  pageRef,
+  script,
+  lang,
+  ops,
+  onLanguageChange,
+  onExitTabletMode,
+}: Props) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [activeLang, setActiveLang] = useState<Lang>(lang);
+  const [lockedType, setLockedType] = useState<ElementType | 'auto'>('auto');
+  const [isConverting, setIsConverting] = useState(false);
+  const [floatingCands, setFloatingCands] = useState<FloatingCandidates | null>(null);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  const strokesRef = useRef<Stroke[]>([]);
+  const liveStroke = useRef<Stroke | null>(null);
+  const commitTimer = useRef<number | null>(null);
+  const lastInsertedType = useRef<ElementType | 'heading'>('action');
+
+  useEffect(() => {
+    setActiveLang(lang);
+  }, [lang]);
+
+  // Sync canvas dimensions to page scroll dimensions
+  const syncCanvasSize = useCallback(() => {
+    const pageEl = pageRef.current;
+    const canvas = canvasRef.current;
+    if (!pageEl || !canvas) return;
+
+    const dpr = window.devicePixelRatio || 1;
+    const w = pageEl.scrollWidth;
+    const h = Math.max(pageEl.scrollHeight, pageEl.clientHeight);
+
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      canvas.style.width = `${w}px`;
+      canvas.style.height = `${h}px`;
+    }
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    drawStrokes(ctx, strokesRef.current, 1);
+    if (liveStroke.current) drawStrokes(ctx, [liveStroke.current], 1);
+  }, [pageRef]);
+
+  useEffect(() => {
+    const pageEl = pageRef.current;
+    if (!pageEl) return;
+    const ro = new ResizeObserver(() => syncCanvasSize());
+    ro.observe(pageEl);
+    syncCanvasSize();
+    return () => ro.disconnect();
+  }, [pageRef, syncCanvasSize]);
+
+  const redraw = useCallback(() => {
+    const pageEl = pageRef.current;
+    const canvas = canvasRef.current;
+    if (!pageEl || !canvas) return;
+    const dpr = window.devicePixelRatio || 1;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, pageEl.scrollWidth, Math.max(pageEl.scrollHeight, pageEl.clientHeight));
+    drawStrokes(ctx, strokesRef.current, 1);
+    if (liveStroke.current) drawStrokes(ctx, [liveStroke.current], 1);
+  }, [pageRef]);
+
+  // Direct Screenplay Conversion logic
+  const convertStrokesToScreenplay = useCallback(async (strokesToConvert: Stroke[]) => {
+    if (!strokesToConvert.length) return;
+    const pageEl = pageRef.current;
+    if (!pageEl) return;
+
+    setIsConverting(true);
+    setStatusMsg('Reading handwriting…');
+
+    try {
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const s of strokesToConvert) {
+        for (const p of s.points) {
+          if (p[0] < minX) minX = p[0];
+          if (p[0] > maxX) maxX = p[0];
+          if (p[1] < minY) minY = p[1];
+          if (p[1] > maxY) maxY = p[1];
+        }
+      }
+
+      const centerX = (minX + maxX) / 2;
+      const centerY = (minY + maxY) / 2;
+
+      const rec = await pickRecognizer(activeLang, true);
+      const res = await rec.recognize(strokesToConvert, activeLang, {
+        width: Math.max(200, maxX - minX),
+        height: Math.max(100, maxY - minY),
+      });
+
+      const candidates = res.candidates;
+      const topText = (candidates[0] || '').trim();
+
+      if (!topText) {
+        setStatusMsg('Could not read — try writing slightly larger');
+        setTimeout(() => setStatusMsg(null), 2500);
+        strokesRef.current = [];
+        redraw();
+        setIsConverting(false);
+        return;
+      }
+
+      const pageRect = pageEl.getBoundingClientRect();
+      const contentWidth = Math.max(300, pageRect.width - 160);
+      const relX = Math.max(0, Math.min(1, (centerX - 96) / contentWidth));
+
+      let detectedType: ElementType | 'heading' = 'action';
+
+      if (lockedType !== 'auto') {
+        detectedType = lockedType;
+      } else {
+        if (SCENE_START.test(topText) || /^INT[\s.]/i.test(topText) || /^EXT[\s.]/i.test(topText)) {
+          detectedType = 'heading';
+        } else if (/(\b(to|fade out|cut to|fade in|dissolve to)\.?$)|(^fade out)/i.test(topText) || relX > 0.68) {
+          detectedType = 'transition';
+        } else if (/^\(.*\)$/.test(topText) || (topText.startsWith('(') && topText.endsWith(')'))) {
+          detectedType = 'parenthetical';
+        } else if (relX >= 0.28 && relX <= 0.60 && topText.length < 32 && !/[.,?!]/.test(topText)) {
+          detectedType = 'character';
+        } else if (relX >= 0.14 && relX <= 0.65 && (lastInsertedType.current === 'character' || lastInsertedType.current === 'parenthetical')) {
+          detectedType = 'dialogue';
+        } else {
+          detectedType = 'action';
+        }
+      }
+
+      let formattedText = topText;
+      if (detectedType === 'heading' || detectedType === 'character' || detectedType === 'transition') {
+        formattedText = topText.toUpperCase();
+      } else if (detectedType === 'parenthetical') {
+        if (!formattedText.startsWith('(')) formattedText = '(' + formattedText;
+        if (!formattedText.endsWith(')')) formattedText = formattedText + ')';
+      }
+
+      const sceneEls = Array.from(pageEl.querySelectorAll<HTMLElement>('.scene'));
+      let targetSceneId = script.scenes[0]?.id || '';
+      let targetBlockId: string | undefined;
+      let insertIndex = -1;
+      let wroteOverExisting = false;
+
+      for (const sEl of sceneEls) {
+        const sTop = sEl.offsetTop;
+        const sBottom = sTop + sEl.offsetHeight;
+
+        if (centerY >= sTop - 35 && centerY <= sBottom + 35) {
+          targetSceneId = sEl.getAttribute('data-scene-id') || targetSceneId;
+          const blocks = sEl.querySelectorAll<HTMLElement>('.block-row, .scene-head');
+
+          for (let bi = 0; bi < blocks.length; bi++) {
+            const bEl = blocks[bi];
+            const bTop = bEl.offsetTop;
+            const bBottom = bTop + bEl.offsetHeight;
+
+            if (centerY >= bTop - 12 && centerY <= bBottom + 12) {
+              wroteOverExisting = true;
+              const fieldEl = bEl.querySelector<HTMLElement>('[data-field-id]');
+              targetBlockId = fieldEl?.getAttribute('data-field-id') || undefined;
+              insertIndex = bi;
+              break;
+            } else if (centerY < bTop) {
+              insertIndex = Math.max(0, bi);
+              break;
+            }
+          }
+          if (insertIndex === -1) {
+            insertIndex = blocks.length;
+          }
+          break;
+        }
+      }
+
+      if (!targetSceneId && script.scenes.length) {
+        targetSceneId = script.scenes[script.scenes.length - 1].id;
+        insertIndex = script.scenes[script.scenes.length - 1].blocks.length;
+      }
+
+      const targetScene = script.scenes.find((s) => s.id === targetSceneId);
+
+      if (detectedType === 'heading') {
+        if (targetScene && (!targetScene.heading.trim() || wroteOverExisting)) {
+          ops.setHeading(targetSceneId, formattedText);
+        } else {
+          ops.addScene(targetSceneId);
+          const updated = ops.get();
+          const newScene = updated.scenes[updated.scenes.length - 1];
+          if (newScene) {
+            ops.setHeading(newScene.id, formattedText);
+            targetSceneId = newScene.id;
+          }
+        }
+        lastInsertedType.current = 'heading';
+      } else {
+        if (wroteOverExisting && targetBlockId && targetScene) {
+          const existingBlock = targetScene.blocks.find((b) => b.id === targetBlockId);
+          if (existingBlock && existingBlock.text.trim()) {
+            ops.setBlockText(targetSceneId, targetBlockId, existingBlock.text + ' ' + formattedText);
+          } else if (existingBlock) {
+            ops.setBlockType(targetSceneId, targetBlockId, detectedType);
+            ops.setBlockText(targetSceneId, targetBlockId, formattedText);
+          }
+        } else if (targetScene) {
+          const blockIdx = insertIndex >= 0 ? Math.min(insertIndex, targetScene.blocks.length) : targetScene.blocks.length;
+          const newId = ops.insertBlock(targetSceneId, blockIdx, detectedType, formattedText);
+          targetBlockId = newId;
+        }
+        lastInsertedType.current = detectedType;
+      }
+
+      strokesRef.current = [];
+      redraw();
+
+      setFloatingCands({
+        x: Math.max(20, Math.min(pageRect.width - 320, minX)),
+        y: Math.max(10, minY - 48),
+        candidates,
+        chosen: topText,
+        sceneId: targetSceneId,
+        blockId: targetBlockId,
+        isHeading: detectedType === 'heading',
+        blockType: detectedType === 'heading' ? 'action' : detectedType,
+      });
+
+      setStatusMsg(`✓ Converted directly as ${detectedType.toUpperCase()}`);
+      setTimeout(() => setStatusMsg(null), 3000);
+    } catch (err) {
+      setStatusMsg((err as Error).message || 'Recognition error');
+      setTimeout(() => setStatusMsg(null), 3500);
+    } finally {
+      setIsConverting(false);
+    }
+  }, [activeLang, lockedType, ops, pageRef, redraw, script.scenes]);
+
+  const scheduleCommit = useCallback(() => {
+    if (commitTimer.current) clearTimeout(commitTimer.current);
+    commitTimer.current = window.setTimeout(() => {
+      if (strokesRef.current.length > 0) {
+        convertStrokesToScreenplay([...strokesRef.current]);
+      }
+    }, 950);
+  }, [convertStrokesToScreenplay]);
+
+  // Attach pointer events to page element so Apple Pencil writes anywhere on page,
+  // while finger touches scroll and mouse clicks pass through cleanly.
+  useEffect(() => {
+    const pageEl = pageRef.current;
+    if (!pageEl) return;
+
+    const onPointerDown = (e: PointerEvent) => {
+      // ONLY trigger inking for stylus / pen (Apple Pencil)
+      if (e.pointerType !== 'pen') return;
+
+      e.preventDefault();
+      try { pageEl.setPointerCapture(e.pointerId); } catch {}
+
+      if (commitTimer.current) clearTimeout(commitTimer.current);
+      const r = pageEl.getBoundingClientRect();
+      const pt: [number, number, number] = [e.clientX - r.left, e.clientY - r.top, Math.round(e.timeStamp)];
+      const width = e.pressure ? 2.8 * (0.6 + e.pressure * 0.8) : 2.8;
+      liveStroke.current = { color: '#14151D', width, points: [pt] };
+      redraw();
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (!liveStroke.current) return;
+      const r = pageEl.getBoundingClientRect();
+      const evs = (e.getCoalescedEvents?.() ?? [e]) as PointerEvent[];
+      for (const ev of evs) {
+        liveStroke.current.points.push([ev.clientX - r.left, ev.clientY - r.top, Math.round(ev.timeStamp)]);
+      }
+      redraw();
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      if (!liveStroke.current) return;
+      try { pageEl.releasePointerCapture(e.pointerId); } catch {}
+      const s = liveStroke.current;
+      liveStroke.current = null;
+
+      const cur = strokesRef.current;
+      if (isScratchOut(s, cur)) {
+        strokesRef.current = applyScratch(s, cur);
+        redraw();
+        if (strokesRef.current.length > 0) scheduleCommit();
+        return;
+      }
+
+      strokesRef.current = [...cur, s];
+      redraw();
+      scheduleCommit();
+    };
+
+    pageEl.addEventListener('pointerdown', onPointerDown);
+    pageEl.addEventListener('pointermove', onPointerMove);
+    pageEl.addEventListener('pointerup', onPointerUp);
+    pageEl.addEventListener('pointercancel', onPointerUp);
+
+    return () => {
+      pageEl.removeEventListener('pointerdown', onPointerDown);
+      pageEl.removeEventListener('pointermove', onPointerMove);
+      pageEl.removeEventListener('pointerup', onPointerUp);
+      pageEl.removeEventListener('pointercancel', onPointerUp);
+    };
+  }, [pageRef, redraw, scheduleCommit]);
+
+  const pickCandidate = (cand: string) => {
+    if (!floatingCands) return;
+    const { sceneId, blockId, isHeading } = floatingCands;
+
+    if (isHeading) {
+      ops.setHeading(sceneId, cand.toUpperCase());
+    } else if (blockId) {
+      const scene = script.scenes.find((s) => s.id === sceneId);
+      const block = scene?.blocks.find((b) => b.id === blockId);
+      if (block) {
+        let text = cand;
+        if (block.type === 'character' || block.type === 'transition') text = text.toUpperCase();
+        if (block.type === 'parenthetical' && !text.startsWith('(')) text = '(' + text + ')';
+        ops.setBlockText(sceneId, blockId, text);
+      }
+    }
+
+    setFloatingCands({ ...floatingCands, chosen: cand });
+  };
+
+  const removeLastConverted = () => {
+    if (!floatingCands) return;
+    const { sceneId, blockId, isHeading } = floatingCands;
+    if (isHeading) {
+      ops.setHeading(sceneId, '');
+    } else if (blockId) {
+      ops.deleteBlock(sceneId, blockId);
+    }
+    setFloatingCands(null);
+  };
+
+  const undoLastStroke = () => {
+    if (commitTimer.current) clearTimeout(commitTimer.current);
+    strokesRef.current = strokesRef.current.slice(0, -1);
+    redraw();
+    if (strokesRef.current.length > 0) scheduleCommit();
+  };
+
+  const clearCurrentInk = () => {
+    if (commitTimer.current) clearTimeout(commitTimer.current);
+    strokesRef.current = [];
+    redraw();
+    setFloatingCands(null);
+  };
+
+  const langs: Lang[] = ['kn', 'ml', 'ta', 'te', 'hi', 'en'];
+
+  return (
+    <div className="tablet-page-writer-container" style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', pointerEvents: 'none' }}>
+      {/* Full-Page Writing Canvas (transparent to touch/mouse clicks) */}
+      <canvas
+        ref={canvasRef}
+        className="tablet-fullpage-canvas"
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          width: '100%',
+          height: '100%',
+          pointerEvents: 'none',
+          zIndex: 6,
+        }}
+      />
+
+      {/* Floating Apple Pencil Toolbar */}
+      <div
+        className="tablet-floating-toolbar"
+        style={{
+          position: 'sticky',
+          top: 8,
+          zIndex: 20,
+          margin: '0 auto',
+          width: 'fit-content',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 6,
+          padding: '6px 12px',
+          background: 'rgba(20, 21, 29, 0.94)',
+          backdropFilter: 'blur(12px)',
+          border: '1px solid #303344',
+          borderRadius: 24,
+          boxShadow: '0 8px 24px rgba(0, 0, 0, 0.5)',
+          color: '#F1F0EC',
+          fontSize: 13,
+          pointerEvents: 'auto',
+        }}
+      >
+        <span style={{ display: 'flex', alignItems: 'center', gap: 5, color: '#D5A64A', fontWeight: 600 }}>
+          <span style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#4CAF50' }} />
+          ✍️ Pencil on Page
+        </span>
+
+        <span style={{ color: '#495066' }}>|</span>
+
+        <div style={{ display: 'flex', gap: 3 }}>
+          {langs.map((l) => (
+            <button
+              key={l}
+              type="button"
+              onClick={() => {
+                setActiveLang(l);
+                onLanguageChange?.(l);
+              }}
+              style={{
+                background: l === activeLang ? '#D5A64A' : 'transparent',
+                color: l === activeLang ? '#14151D' : '#A2A8B8',
+                border: 'none',
+                borderRadius: 12,
+                padding: '2px 8px',
+                fontWeight: l === activeLang ? 700 : 400,
+                fontSize: 12,
+                cursor: 'pointer',
+              }}
+            >
+              {LANG_LABELS[l]}
+            </button>
+          ))}
+        </div>
+
+        <span style={{ color: '#495066' }}>|</span>
+
+        <select
+          value={lockedType}
+          onChange={(e) => setLockedType(e.target.value as ElementType | 'auto')}
+          style={{
+            background: '#202332',
+            color: '#F1F0EC',
+            border: '1px solid #303344',
+            borderRadius: 8,
+            padding: '2px 6px',
+            fontSize: 12,
+            outline: 'none',
+            cursor: 'pointer',
+          }}
+          title="Format element type"
+        >
+          <option value="auto">⚡ Auto Format</option>
+          <option value="action">Action</option>
+          <option value="character">Character</option>
+          <option value="dialogue">Dialogue</option>
+          <option value="parenthetical">Parenthetical</option>
+          <option value="transition">Transition</option>
+        </select>
+
+        {isConverting && <span style={{ color: '#D5A64A', fontSize: 12 }}>Reading…</span>}
+        {statusMsg && !isConverting && <span style={{ color: '#82AAFF', fontSize: 12 }}>{statusMsg}</span>}
+
+        <button
+          type="button"
+          onClick={undoLastStroke}
+          style={{
+            background: '#202332',
+            color: '#A2A8B8',
+            border: '1px solid #303344',
+            borderRadius: 6,
+            padding: '2px 8px',
+            cursor: 'pointer',
+            fontSize: 12,
+          }}
+          title="Undo last stroke"
+        >
+          ↶
+        </button>
+
+        <button
+          type="button"
+          onClick={clearCurrentInk}
+          style={{
+            background: '#202332',
+            color: '#A2A8B8',
+            border: '1px solid #303344',
+            borderRadius: 6,
+            padding: '2px 8px',
+            cursor: 'pointer',
+            fontSize: 12,
+          }}
+          title="Clear ink"
+        >
+          ⌫
+        </button>
+
+        {onExitTabletMode && (
+          <button
+            type="button"
+            onClick={onExitTabletMode}
+            style={{
+              background: '#202332',
+              color: '#A2A8B8',
+              border: '1px solid #303344',
+              borderRadius: 6,
+              padding: '2px 8px',
+              cursor: 'pointer',
+              fontSize: 12,
+            }}
+            title="Switch to Keyboard mode"
+          >
+            ⌨️ Type
+          </button>
+        )}
+      </div>
+
+      {floatingCands && (
+        <div
+          className="tablet-floating-candidates"
+          style={{
+            position: 'absolute',
+            left: floatingCands.x,
+            top: floatingCands.y,
+            zIndex: 30,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 4,
+            padding: '4px 8px',
+            background: '#191B26',
+            border: '1px solid #D5A64A',
+            borderRadius: 8,
+            boxShadow: '0 6px 16px rgba(0, 0, 0, 0.4)',
+            pointerEvents: 'auto',
+          }}
+        >
+          <span style={{ fontSize: 11, color: '#D5A64A', fontWeight: 600, marginRight: 2 }}>
+            {floatingCands.blockType.toUpperCase()}:
+          </span>
+          {floatingCands.candidates.slice(0, 5).map((cand) => (
+            <button
+              key={cand}
+              type="button"
+              onClick={() => pickCandidate(cand)}
+              style={{
+                background: cand === floatingCands.chosen ? 'rgba(213, 166, 74, 0.25)' : '#202332',
+                color: cand === floatingCands.chosen ? '#D5A64A' : '#F1F0EC',
+                border: cand === floatingCands.chosen ? '1px solid #D5A64A' : '1px solid #303344',
+                borderRadius: 4,
+                padding: '2px 6px',
+                fontSize: 13,
+                cursor: 'pointer',
+              }}
+            >
+              {cand}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={removeLastConverted}
+            style={{
+              background: 'transparent',
+              color: '#D85A65',
+              border: 'none',
+              cursor: 'pointer',
+              fontSize: 13,
+              padding: '0 4px',
+              marginLeft: 4,
+            }}
+            title="Remove inserted text"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

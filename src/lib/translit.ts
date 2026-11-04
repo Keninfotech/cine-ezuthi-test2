@@ -16,6 +16,7 @@ interface Table {
   /** consonant tokens with a different output at word start */
   initials?: Record<string, string>;
   virama: string;
+  dropFinalVirama?: boolean;
 }
 
 const ML: Table = {
@@ -135,7 +136,38 @@ const KN: Table = {
   finals: { m: 'ಂ', M: 'ಂ' },
 };
 
-const TABLES: Partial<Record<Lang, Table>> = { ml: ML, ta: TA, te: TE, kn: KN };
+const HI: Table = {
+  virama: '्',
+  vowels: {
+    a: ['अ', ''],
+    aa: ['आ', 'ा'], A: ['आ', 'ा'],
+    i: ['इ', 'ि'],
+    ii: ['ई', 'ी'], ee: ['ई', 'ी'], I: ['ई', 'ी'],
+    u: ['उ', 'ु'],
+    uu: ['ऊ', 'ू'], oo: ['ऊ', 'ू'], U: ['ऊ', 'ू'],
+    e: ['ए', 'े'],
+    E: ['ए', 'े'], ae: ['ए', 'े'],
+    ai: ['ऐ', 'ै'],
+    o: ['ओ', 'ो'],
+    O: ['ओ', 'ो'], oa: ['ओ', 'ो'],
+    au: ['औ', 'ौ'], ou: ['औ', 'ौ'],
+    'R^': ['ऋ', 'ृ'], ri: ['ऋ', 'ृ'],
+  },
+  consonants: {
+    k: 'क', kh: 'ख', g: 'ग', gh: 'घ', ng: 'ङ', nk: 'ंक',
+    ch: 'च', chh: 'छ', c: 'क', j: 'ज', jh: 'झ', nj: 'ञ',
+    T: 'ट', Th: 'ठ', D: 'ड', Dh: 'ढ', N: 'ण',
+    t: 'त', tt: 'त्त', th: 'थ', d: 'द', dh: 'ध', n: 'न',
+    p: 'प', ph: 'फ', f: 'फ़', b: 'ब', bh: 'भ', m: 'म',
+    y: 'य', r: 'र', l: 'ल', v: 'व', w: 'व',
+    sh: 'श', S: 'श', Sh: 'ष', s: 'स', h: 'ह',
+    z: 'ज़', q: 'क़', x: 'क्स', ksh: 'क्ष', gy: 'ज्ञ', tr: 'त्र', kya: 'क्या',
+  },
+  finals: { m: 'ं', M: 'ं' },
+  dropFinalVirama: true,
+};
+
+const TABLES: Partial<Record<Lang, Table>> = { ml: ML, ta: TA, te: TE, kn: KN, hi: HI };
 
 function tokens(t: Table) {
   const all = [...Object.keys(t.vowels), ...Object.keys(t.consonants)];
@@ -162,7 +194,7 @@ export function transliterateWord(word: string, lang: Lang): string {
       // replace the consonant just emitted by its final (chillu / anusvara) form
       const emitted = consonantOut(prevCons, false);
       out = out.slice(0, out.length - emitted.length) + fin;
-    } else {
+    } else if (!t.dropFinalVirama) {
       out += t.virama;
     }
     prevCons = null;

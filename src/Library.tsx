@@ -51,7 +51,7 @@ export function Library({ onOpen, onSettings }: { onOpen: (id: string) => void; 
           <div className="brand-copy">
             <div className="brand-title-row">
               <h1 className="brand-name">Cine Ezhuthu</h1>
-              <span className="brand-scripts">സിനി എഴുത്ത് · సినీ எழுத்து · సినీ రాత · ಸಿನೆ ಬರಹ</span>
+              <span className="brand-scripts">സിനി എഴുത്ത് · సినీ எழுத்து · సినీ రాత · ಸಿನೆ ಬರಹ · सिने लेखन</span>
             </div>
             <p className="brand-tagline">Pen-first screenplay writing workspace for Indian regional cinema</p>
           </div>
@@ -70,7 +70,7 @@ export function Library({ onOpen, onSettings }: { onOpen: (id: string) => void; 
         <div className="empty">
           <div className="empty-symbol" aria-hidden="true">✒</div>
           <p className="empty-title">No screenplays in library</p>
-          <p className="muted">Create a new script in Malayalam, Tamil, Telugu, Kannada, or English, or open the sample draft to explore.</p>
+          <p className="muted">Create a new script in Malayalam, Tamil, Telugu, Kannada, Hindi, or English, or open the sample draft to explore.</p>
         </div>
       ) : (
         <div className="script-shelf">
@@ -121,7 +121,7 @@ export function Library({ onOpen, onSettings }: { onOpen: (id: string) => void; 
             <label>Title<input className="input" autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. മഴക്കാലം" /></label>
             <div className="lbl">Writing language</div>
             <div className="seg big">
-              {(['ml', 'ta', 'te', 'kn', 'en'] as Lang[]).map((l) => (
+              {(['ml', 'ta', 'te', 'kn', 'hi', 'en'] as Lang[]).map((l) => (
                 <button type="button" key={l} className={l === lang ? 'on' : ''} onClick={() => setLang(l)} aria-pressed={l === lang}>{LANG_NATIVE[l]}</button>
               ))}
             </div>

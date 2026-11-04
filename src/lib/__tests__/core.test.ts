@@ -7,7 +7,7 @@ import {
   generateShotList, convertTreatmentToScenes,
 } from '../screenplay';
 import { sampleScript } from '../sample';
-import { toFountain, breakdownCSV, toPlainText } from '../exporters';
+import { toFountain, breakdownCSV, toPlainText, titlePageHTML } from '../exporters';
 import { encryptJSON, decryptJSON, exportBackup, importBackup } from '../backup';
 import { saveScript, putMedia, listMedia, getScript } from '../db';
 import { isScratchOut, applyScratch } from '../ink';
@@ -40,6 +40,11 @@ describe('transliteration', () => {
     ['amma', 'ಅಮ್ಮ'],
     ['naanu', 'ನಾನು'],
   ])('Kanglish %s → %s', (a, b) => expect(transliterate(a, 'kn')).toBe(b));
+  test.each([
+    ['namaste', 'नमस्ते'],
+    ['ghar', 'घर'],
+    ['kya', 'क्या'],
+  ])('Hinglish %s → %s', (a, b) => expect(transliterate(a, 'hi')).toBe(b));
   test('leaves existing Indic text, digits and punctuation alone', () => {
     expect(transliterate('രാമു: 2 chaaya!', 'ml')).toBe('രാമു: 2 ചായ!');
   });
@@ -57,15 +62,18 @@ describe('screenplay rules', () => {
     expect(detectScript('நான்')).toBe('ta');
     expect(detectScript('నేను')).toBe('te');
     expect(detectScript('ನಾನು')).toBe('kn');
+    expect(detectScript('नमस्ते')).toBe('hi');
     expect(detectScript('ഒരു ചായ, please')).toBe('mixed');
     expect(detectScript('123')).toBe('none');
   });
-  test('headings in English, Malayalam, Tamil, Telugu, and Kannada', () => {
+  test('headings in English, Malayalam, Tamil, Telugu, Kannada, and Hindi', () => {
     expect(parseHeading('INT. ചായക്കട - രാവിലെ')).toMatchObject({ intExt: 'INT', location: 'ചായക്കട', timeNormalized: 'MORNING' });
     expect(parseHeading('ext. bus stop — night')).toMatchObject({ intExt: 'EXT', location: 'bus stop', timeNormalized: 'NIGHT' });
     expect(parseHeading('வெளி. கோவில் - இரவு')).toMatchObject({ location: 'கோவில்', timeNormalized: 'NIGHT' });
     expect(parseHeading('INT. ఇల్లు - పగలు')).toMatchObject({ location: 'ఇల్లు', timeNormalized: 'DAY' });
     expect(parseHeading('INT. ಮನೆ - ದಿನ')).toMatchObject({ location: 'ಮನೆ', timeNormalized: 'DAY' });
+    expect(parseHeading('INT. घर - दिन')).toMatchObject({ location: 'घर', timeNormalized: 'DAY' });
+    expect(parseHeading('आंतरिक. घर - रात')).toMatchObject({ location: 'घर', timeNormalized: 'NIGHT' });
   });
   test('shot list generator', () => {
     const s = sampleScript();
@@ -102,7 +110,7 @@ describe('screenplay rules', () => {
     const s = sampleScript();
     s.scenes[0].blocks[0].text = 'പുറത്ത് കനത്ത മഴ പെയ്യുന്നു. '.repeat(20);
     const ml = pageCount(s, DEFAULT_CALIBRATION).pages;
-    const flat = pageCount(s, { en: 1, ml: 1, ta: 1, te: 1, kn: 1 }).pages;
+    const flat = pageCount(s, { en: 1, ml: 1, ta: 1, te: 1, kn: 1, hi: 1 }).pages;
     expect(ml).toBeGreaterThan(flat);
   });
   test('eighths', () => {
@@ -133,6 +141,19 @@ describe('exports', () => {
     expect(f).toContain('@ലക്ഷ്മി');
     expect(f).toContain('(ചിരിച്ചുകൊണ്ട്)');
     expect(f).toContain('> CUT TO:');
+  });
+  test('title page with director and logo', () => {
+    const s = sampleScript();
+    s.titlePage.director = 'Mani Ratnam';
+    s.titlePage.logoUrl = 'data:image/png;base64,iVBORw0KGgo=';
+    const html = titlePageHTML(s);
+    expect(html).toContain('Directed by');
+    expect(html).toContain('Mani Ratnam');
+    expect(html).toContain('data:image/png;base64,iVBORw0KGgo=');
+    expect(html).toContain('alt="Production Logo"');
+
+    const f = toFountain(s);
+    expect(f).toContain('Credit: Directed by\nAuthor: Mani Ratnam');
   });
   test('csv & whatsapp text', () => {
     expect(breakdownCSV(sampleScript(), DEFAULT_CALIBRATION).split('\r\n')).toHaveLength(4);

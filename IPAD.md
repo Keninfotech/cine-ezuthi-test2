@@ -111,3 +111,4 @@ Execute the following test battery on a physical iPad running iPadOS 17 or 18:
 4. **Safari IndexedDB Eviction Policy**:
    - *Limitation*: Safari may evict website data if device storage runs critically low after 7 days of inactivity if not marked persistent.
    - *Mitigation*: The app calls `navigator.storage.persist()` on boot and presents periodic backup reminders to export screenplay `.fountain` or `.json` backups.
+

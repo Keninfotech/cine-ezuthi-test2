@@ -11,6 +11,7 @@ const defaultHeading = (language: Lang): string => {
     case 'ml': return 'INT. വീട് - പകൽ';
     case 'te': return 'INT. ఇల్లు - పగలు';
     case 'kn': return 'INT. ಮನೆ - ದಿನ';
+    case 'hi': return 'INT. घर - दिन';
     default: return 'INT. HOUSE - DAY';
   }
 };
@@ -21,7 +22,7 @@ export function emptyScript(title: string, language: Lang): Script {
     id: uid(),
     title,
     language,
-    titlePage: { title, writtenBy: '', basedOn: '', contact: '', draftDate: new Date().toLocaleDateString('en-IN') },
+    titlePage: { title, writtenBy: '', director: '', logoUrl: '', basedOn: '', contact: '', draftDate: new Date().toLocaleDateString('en-IN') },
     scenes: [newScene(defaultHeading(language))],
     characters: [],
     stage: 'screenplay',

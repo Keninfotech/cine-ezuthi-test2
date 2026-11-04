@@ -1,4 +1,4 @@
-export type Lang = 'ml' | 'ta' | 'te' | 'kn' | 'en';
+export type Lang = 'ml' | 'ta' | 'te' | 'kn' | 'hi' | 'en';
 
 export type ElementType =
   | 'action'
@@ -41,6 +41,8 @@ export interface Scene {
 export interface TitlePage {
   title: string;
   writtenBy: string;
+  director?: string;
+  logoUrl?: string;
   basedOn: string;
   contact: string;
   draftDate: string;
@@ -186,6 +188,7 @@ export const LANG_LABEL: Record<Lang, string> = {
   ta: 'Tamil',
   te: 'Telugu',
   kn: 'Kannada',
+  hi: 'Hindi',
   en: 'English',
 };
 
@@ -194,5 +197,6 @@ export const LANG_NATIVE: Record<Lang, string> = {
   ta: 'தமிழ்',
   te: 'తెలుగు',
   kn: 'ಕನ್ನಡ',
+  hi: 'हिन्दी',
   en: 'English',
 };

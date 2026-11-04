@@ -22,7 +22,7 @@ export interface Recognizer {
   recognize(strokes: Stroke[], lang: Lang, area: { width: number; height: number }): Promise<Recognition>;
 }
 
-const BCP47: Record<Lang, string> = { ml: 'ml', ta: 'ta', te: 'te', kn: 'kn', en: 'en' };
+const BCP47: Record<Lang, string> = { ml: 'ml', ta: 'ta', te: 'te', kn: 'kn', hi: 'hi', en: 'en' };
 
 // ---------- 1. W3C Handwriting Recognition API ----------
 
@@ -142,7 +142,7 @@ export const capacitorMlKitRecognizer: Recognizer = {
 export class RecognitionUnavailable extends Error {}
 
 /** Pick the best available engine for a language. */
-export async function pickRecognizer(lang: Lang, allowOnline: boolean): Promise<Recognizer> {
+export async function pickRecognizer(lang: Lang, allowOnline = true): Promise<Recognizer> {
   const cap = typeof window !== 'undefined' ? (window as unknown as CapacitorWindow).Capacitor : undefined;
   if (cap?.isPluginAvailable?.('MLKitDigitalInk')) return capacitorMlKitRecognizer;
   if (await nativeSupport(lang)) return nativeRecognizer;

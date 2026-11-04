@@ -44,7 +44,7 @@
   --ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   --serif: Georgia, 'Times New Roman', Cambria, serif;
   --editorial: Georgia, 'Times New Roman', serif;
-  --script: 'Courier Prime', 'Courier New', Courier, 'Noto Sans Malayalam', 'Noto Sans Tamil', 'Noto Sans Kannada', 'Noto Sans Telugu', monospace;
+  --script: 'Courier Prime', 'Courier New', Courier, 'Noto Sans Devanagari', 'Mangal', 'Kohinoor Devanagari', 'Noto Sans Malayalam', 'Noto Sans Tamil', 'Noto Sans Kannada', 'Noto Sans Telugu', monospace;
 
   --radius-sm: 4px;
   --radius: 6px;
@@ -896,6 +896,7 @@ button.big {
 }
 
 .page {
+  position: relative;
   background: var(--paper);
   color: var(--ink);
   max-width: 840px;
@@ -1605,6 +1606,52 @@ button.big {
   display: inline-block;
 }
 
+/* Front Page & Export Dialog Enhancements */
+.export-frontpage-card {
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.export-logo-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.export-logo-thumb {
+  max-height: 48px;
+  max-width: 140px;
+  object-fit: contain;
+  background: #ffffff;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+}
+.pdf-preview-wrap {
+  max-height: 380px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px;
+  background: #111218;
+}
+.pdf-preview-sheet {
+  background: #ffffff;
+  color: #000000;
+  padding: 24px 32px;
+  font-family: var(--script);
+  font-size: 11px;
+  line-height: 1.35;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+  max-width: 700px;
+  margin: 0 auto;
+}
+
 /* ==========================================================================
    IPAD & RESPONSIVE DESIGN (744-834 portrait, 1024-1366 landscape, <=520 compact)
    ========================================================================== */
@@ -1962,6 +2009,28 @@ button.big {
   .field textarea {
     font-size: 16px !important;
   }
+}
+
+/* Tablet Full-Page Apple Pencil Writing Layer */
+.tablet-page-writer-container {
+  pointer-events: none;
+}
+.tablet-fullpage-canvas {
+  cursor: crosshair;
+}
+.tablet-floating-toolbar {
+  animation: tabFadeIn 0.2s ease-out;
+}
+.tablet-floating-candidates {
+  animation: tabScaleIn 0.15s ease-out;
+}
+@keyframes tabFadeIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes tabScaleIn {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
 }
 
 @media print {
