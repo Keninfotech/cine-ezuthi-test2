@@ -180,7 +180,20 @@ export function toPlainText(script: Script, sceneIds?: string[]): string {
     .join('\n\n────────\n\n');
 }
 
-export function download(blob: Blob, filename: string) {
+export async function download(blob: Blob, filename: string): Promise<'shared' | 'downloaded'> {
+  const nav = typeof navigator !== 'undefined' ? (navigator as Navigator & { canShare?: (d: ShareData) => boolean }) : null;
+  if (nav?.share && nav?.canShare) {
+    try {
+      const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
+      if (nav.canShare({ files: [file] })) {
+        await nav.share({ files: [file], title: filename });
+        return 'shared';
+      }
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return 'shared';
+    }
+  }
+
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = filename;
@@ -190,6 +203,7 @@ export function download(blob: Blob, filename: string) {
     URL.revokeObjectURL(a.href);
     a.remove();
   }, 1000);
+  return 'downloaded';
 }
 
 export const safeName = (s: string) => (s.trim() || 'script').replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, '_').slice(0, 60);

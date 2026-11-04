@@ -1,6 +1,6 @@
-// Cine Ezhuthu offline service worker: app shell + fonts are cached so the app opens with no network.
-const CACHE = 'cine-ezhuthu-v1';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
+// Cine Ezhuthu offline service worker: app shell + bundled fonts are cached so the app opens with no network.
+const CACHE = 'cine-ezhuthu-v2-ipad';
+const SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

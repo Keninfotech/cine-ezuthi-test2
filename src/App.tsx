@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Script, Settings } from './lib/types';
-import { getScript, loadSettings, saveScript, saveSettings } from './lib/db';
+import { getScript, loadSettings, saveScript, saveSettings, requestPersistence } from './lib/db';
 import { Library, Welcome } from './Library';
 import { Editor } from './editor/Editor';
 import { SettingsDialog } from './editor/Dialogs';
@@ -11,15 +11,24 @@ const route = () => {
   return m ? m[1] : null;
 };
 
+const isIOS = typeof navigator !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+const isStandalone = typeof window !== 'undefined' && (window.matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true);
+
 export default function App() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [scriptId, setScriptId] = useState<string | null>(route());
   const [script, setScript] = useState<Script | null>(null);
   const [missing, setMissing] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showInstallBanner, setShowInstallBanner] = useState<boolean>(() => {
+    return isIOS && !isStandalone && (typeof sessionStorage !== 'undefined' ? !sessionStorage.getItem('cine_ios_banner_dismissed') : true);
+  });
 
   useEffect(() => {
     loadSettings().then(setSettings);
+    // Request persistent storage on launch so Safari doesn't evict IndexedDB
+    requestPersistence().catch(() => null);
+
     const onHash = () => setScriptId(route());
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
@@ -54,10 +63,29 @@ export default function App() {
     />
   );
 
+    const installBanner = showInstallBanner && (
+    <aside className="ios-install-banner" role="banner">
+      <div className="banner-text">
+        📱 <b>Add to Home Screen:</b> For full-screen writing and persistent storage on iPad, tap the Share button (⎋) in Safari and select <b>Add to Home Screen</b>.
+      </div>
+      <button
+        className="link banner-close"
+        onClick={() => {
+          setShowInstallBanner(false);
+          try { sessionStorage.setItem('cine_ios_banner_dismissed', '1'); } catch {}
+        }}
+        aria-label="Dismiss banner"
+      >
+        ✕
+      </button>
+    </aside>
+  );
+
   if (scriptId) {
     if (missing)
       return (
         <div className="library">
+          {installBanner}
           <p>That script isn't on this device.</p>
           <button onClick={() => (location.hash = '')}>Back to library</button>
         </div>
@@ -65,6 +93,7 @@ export default function App() {
     if (!script) return null;
     return (
       <>
+        {installBanner}
         <Editor key={script.id} initial={script} settings={settings} onSettings={updateSettings} onBack={() => (location.hash = '')} />
         {welcome}
       </>
@@ -73,6 +102,7 @@ export default function App() {
 
   return (
     <>
+      {installBanner}
       <Library onOpen={open} onSettings={() => setShowSettings(true)} />
       {showSettings && (
         <SettingsDialog
