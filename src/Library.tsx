@@ -40,47 +40,79 @@ export function Library({ onOpen, onSettings }: { onOpen: (id: string) => void; 
     <div className="library">
       <header className="lib-head">
         <div className="brand">
-          <span className="logo" aria-hidden>✒</span>
-          <div>
-            <h1>Cine Ezhuthu <span className="brand-ml">സിനി എഴുത്ത് · సినీ எழுத்து</span></h1>
-            <p className="muted">For screenplay writers and directors. Same language in, same language out.</p>
+          <div className="brand-logo" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 19l7-7 3 3-7 7-3-3z"/>
+              <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/>
+              <path d="M2 2l7.586 7.586"/>
+              <circle cx="11" cy="11" r="1.5"/>
+            </svg>
+          </div>
+          <div className="brand-copy">
+            <div className="brand-title-row">
+              <h1 className="brand-name">Cine Ezhuthu</h1>
+              <span className="brand-scripts">സിനി എഴുത്ത് · సినీ எழுத்து · సినీ రాత · ಸಿನೆ ಬರಹ</span>
+            </div>
+            <p className="brand-tagline">Pen-first screenplay writing workspace for Indian regional cinema</p>
           </div>
         </div>
-        <button className="icon" onClick={onSettings} aria-label="Settings">⚙</button>
+        <button className="icon lib-settings-btn" onClick={onSettings} aria-label="Settings" title="Settings & Calibration">⚙</button>
       </header>
 
       <div className="lib-actions">
         <button className="primary big" onClick={() => setCreating(true)}>+ New script</button>
-        <button onClick={openSample}>Open sample script</button>
-        <button onClick={() => fileRef.current?.click()}>Restore backup…</button>
+        <button className="secondary" onClick={openSample}>Open sample script</button>
+        <button className="subtle" onClick={() => fileRef.current?.click()}>Restore backup…</button>
         <input ref={fileRef} type="file" accept=".cine,application/octet-stream" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) { setRestore(f); setErr(''); setPass(''); } e.target.value = ''; }} />
       </div>
 
       {scripts === null ? null : scripts.length === 0 ? (
         <div className="empty">
-          <p>No scripts yet.</p>
-          <p className="muted">Start a new one, or open the sample to see how it works.</p>
+          <div className="empty-symbol" aria-hidden="true">✒</div>
+          <p className="empty-title">No screenplays in library</p>
+          <p className="muted">Create a new script in Malayalam, Tamil, Telugu, Kannada, or English, or open the sample draft to explore.</p>
         </div>
       ) : (
-        <ul className="script-list">
-          {scripts.map((s) => {
-            const pages = pageCount(s, DEFAULT_CALIBRATION).pages;
-            return (
-              <li key={s.id} className="script-card">
-                <button className="open" onClick={() => onOpen(s.id)}>
-                  <span className="st">{s.title || 'Untitled'}</span>
-                  <span className="muted small">
-                    {LANG_NATIVE[s.language]} · {s.scenes.length} scenes · ≈{pages.toFixed(1)} pages · edited {new Date(s.updatedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
-                  </span>
-                </button>
-                <button className="link danger" onClick={() => setConfirmDel(s)} aria-label={'Delete ' + s.title}>Delete</button>
-              </li>
-            );
-          })}
-        </ul>
+        <div className="script-shelf">
+          <div className="shelf-header">
+            <span className="col-title">Screenplay</span>
+            <span className="col-meta">Length</span>
+            <span className="col-date">Last Edited</span>
+            <span className="col-actions">Actions</span>
+          </div>
+          <ul className="script-list">
+            {scripts.map((s) => {
+              const pages = pageCount(s, DEFAULT_CALIBRATION).pages;
+              return (
+                <li key={s.id} className="script-card">
+                  <button className="open" onClick={() => onOpen(s.id)}>
+                    <div className="script-card-main">
+                      <span className="st">{s.title || 'Untitled'}</span>
+                      <span className="script-lang-pill">{LANG_NATIVE[s.language]}</span>
+                    </div>
+                    <div className="script-card-stats">
+                      <span className="stat-scenes">{s.scenes.length} {s.scenes.length === 1 ? 'scene' : 'scenes'}</span>
+                      <span className="stat-dot">·</span>
+                      <span className="stat-pages">≈{pages.toFixed(1)} pg</span>
+                    </div>
+                    <div className="script-card-date">
+                      {new Date(s.updatedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                    </div>
+                    <span className="open-glyph" aria-hidden="true">→</span>
+                  </button>
+                  <div className="script-card-controls">
+                    <button className="link danger" onClick={() => setConfirmDel(s)} aria-label={'Delete ' + s.title} title="Delete screenplay">
+                      Delete
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       )}
 
-      <p className="privacy">🔒 Your scripts never leave this device unless you export them.</p>
+      <p className="privacy">🔒 Private by design · Scripts and media are stored locally on this device.</p>
       {!persistent && <p className="privacy err">This browser is blocking storage here, so scripts live only until you close the page. Install or open the app normally to keep your work.</p>}
 
       {creating && (

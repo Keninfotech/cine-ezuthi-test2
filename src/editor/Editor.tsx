@@ -159,75 +159,93 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
     <Ctx.Provider value={ctx}>
       <div className={'editor' + (padOpen ? ' pad-open' : '') + (navOpen && stage === 'screenplay' ? ' nav-open' : '') + (panelOpen && view === 'write' && stage === 'screenplay' ? ' panel-open' : '')}>
         <header className="topbar">
-          <button className="icon" onClick={onBack} aria-label="Back to library" title="Library">‹</button>
-          {stage === 'screenplay' && (
-            <button className="icon" onClick={() => setNavOpen((v) => !v)} aria-label="Toggle scene list" title="Scenes">☰</button>
-          )}
-          <button className="title-btn" onClick={() => setDialog('title')} title="Edit title page">
-            <span className="t">{script.title || 'Untitled'}</span>
-            <span className="lang">{LANG_NATIVE[script.language]}</span>
-            {revDraft && (
-              <span className="revision-tag" style={{ borderLeftColor: revDraft.hex }} title={`WGA Revision: ${revDraft.name}`}>
-                {revDraft.label}
-              </span>
+          {/* Group 1: Project Identity & Navigation */}
+          <div className="topbar-group topbar-project">
+            <button className="icon topbar-btn" onClick={onBack} aria-label="Back to library" title="Library">‹</button>
+            {stage === 'screenplay' && (
+              <button className="icon topbar-btn" onClick={() => setNavOpen((v) => !v)} aria-label="Toggle scene list" title="Scenes">☰</button>
             )}
-          </button>
+            <button className="title-btn" onClick={() => setDialog('title')} title="Edit title page">
+              <span className="t">{script.title || 'Untitled'}</span>
+              <div className="title-sub">
+                <span className="lang">{LANG_NATIVE[script.language]}</span>
+                {revDraft && (
+                  <span className="revision-tag" style={{ borderLeftColor: revDraft.hex }} title={`WGA Revision: ${revDraft.name}`}>
+                    {revDraft.label}
+                  </span>
+                )}
+              </div>
+            </button>
+          </div>
 
-          {/* The Writing Ladder Stages (Proposal Slides 11 & 12) */}
+          <div className="topbar-divider" />
+
+          {/* Group 2: The Writing Ladder Stages (Proposal Slides 11 & 12) */}
           <nav className="stage-ladder-nav" role="tablist" aria-label="The Writing Ladder">
-            <button role="tab" aria-selected={stage === 'idea'} className={stage === 'idea' ? 'on' : ''} onClick={() => handleSelectStage('idea')} title="Stage 1: Idea (The Seed)">1. Idea</button>
-            <button role="tab" aria-selected={stage === 'story'} className={stage === 'story' ? 'on' : ''} onClick={() => handleSelectStage('story')} title="Stage 2: Story (Kathai - Free Prose)">2. Story</button>
-            <button role="tab" aria-selected={stage === 'synopsis'} className={stage === 'synopsis' ? 'on' : ''} onClick={() => handleSelectStage('synopsis')} title="Stage 3: Synopsis (Major Beats)">3. Synopsis</button>
-            <button role="tab" aria-selected={stage === 'treatment'} className={stage === 'treatment' ? 'on' : ''} onClick={() => handleSelectStage('treatment')} title="Stage 4: Treatment (Scene Structure)">4. Treatment</button>
-            <button role="tab" aria-selected={stage === 'screenplay'} className={stage === 'screenplay' ? 'on' : ''} onClick={() => handleSelectStage('screenplay')} title="Stage 5: Screenplay (Strict Format)">5. Screenplay</button>
+            <button role="tab" aria-selected={stage === 'idea'} className={stage === 'idea' ? 'on' : ''} onClick={() => handleSelectStage('idea')} title="Stage 1: Idea (The Seed)">Idea</button>
+            <button role="tab" aria-selected={stage === 'story'} className={stage === 'story' ? 'on' : ''} onClick={() => handleSelectStage('story')} title="Stage 2: Story (Kathai - Free Prose)">Story</button>
+            <button role="tab" aria-selected={stage === 'synopsis'} className={stage === 'synopsis' ? 'on' : ''} onClick={() => handleSelectStage('synopsis')} title="Stage 3: Synopsis (Major Beats)">Synopsis</button>
+            <button role="tab" aria-selected={stage === 'treatment'} className={stage === 'treatment' ? 'on' : ''} onClick={() => handleSelectStage('treatment')} title="Stage 4: Treatment (Scene Structure)">Treatment</button>
+            <button role="tab" aria-selected={stage === 'screenplay'} className={stage === 'screenplay' ? 'on' : ''} onClick={() => handleSelectStage('screenplay')} title="Stage 5: Screenplay (Strict Format)">Screenplay</button>
           </nav>
-
-          {stage === 'screenplay' && (
-            <div className="seg view-toggle" role="tablist">
-              <button role="tab" aria-selected={view === 'write'} className={view === 'write' ? 'on' : ''} onClick={() => setView('write')}>Script</button>
-              <button role="tab" aria-selected={view === 'board'} className={view === 'board' ? 'on' : ''} onClick={() => setView('board')}>Cards</button>
-            </div>
-          )}
 
           <div className="spacer" />
 
-          {/* Read-Aloud with character voices */}
-          {stage === 'screenplay' && (
-            <button
-              className={'tb' + (ttsState.playing ? ' on gold' : '')}
-              onClick={() => {
-                if (ttsState.playing) {
-                  if (ttsState.paused) scriptReader.resume();
-                  else scriptReader.pause();
-                } else {
-                  const targetScene = activeScene ?? script.scenes[0];
-                  if (targetScene) scriptReader.playScene(targetScene, script.language);
-                }
-              }}
-              title="Read script aloud with distinct on-device character voices (PDF idea)"
-            >
-              {ttsState.playing ? (ttsState.paused ? '▶ Resume Speech' : '⏸ Pause Speech') : '🔊 Read Aloud'}
-            </button>
-          )}
-          {ttsState.playing && (
-            <button className="icon small danger" onClick={() => scriptReader.stop()} title="Stop Read Aloud">
-              ■
-            </button>
-          )}
+          {/* Group 3: Secondary Writing Controls */}
+          <div className="topbar-group topbar-writing-controls">
+            {stage === 'screenplay' && (
+              <div className="seg view-toggle" role="tablist">
+                <button role="tab" aria-selected={view === 'write'} className={view === 'write' ? 'on' : ''} onClick={() => setView('write')}>Script</button>
+                <button role="tab" aria-selected={view === 'board'} className={view === 'board' ? 'on' : ''} onClick={() => setView('board')}>Cards</button>
+              </div>
+            )}
 
-          <button className="icon" onClick={undo} disabled={!canUndo} aria-label="Undo" title="Undo (⌘Z)">↶</button>
-          <button className="icon" onClick={redo} disabled={!canRedo} aria-label="Redo" title="Redo (⇧⌘Z)">↷</button>
-          {stage === 'screenplay' && (
-            <button className="icon" onClick={() => setFindOpen((v) => !v)} aria-label="Find and replace" title="Find & replace (⌘F)">⌕</button>
-          )}
-          <button className="tb" onClick={() => setDialog('characters')}>Characters</button>
-          {stage === 'screenplay' && (
-            <button className="tb" onClick={() => setDialog('check')}>Check{issues > 0 && <span className="badge">{issues}</span>}</button>
-          )}
-          <button className="tb" onClick={() => setDialog('versions')}>Versions</button>
-          <button className="tb gold" onClick={() => setDialog('benchmark')} title="Handwriting recognition benchmark & calibration">🔬 HWR Lab</button>
-          <button className="tb primary" onClick={() => setDialog('export')}>Export</button>
-          <button className="icon" onClick={() => setDialog('settings')} aria-label="Settings" title="Settings">⚙</button>
+            {stage === 'screenplay' && (
+              <button
+                className={'tb topbar-btn read-btn' + (ttsState.playing ? ' on' : '')}
+                onClick={() => {
+                  if (ttsState.playing) {
+                    if (ttsState.paused) scriptReader.resume();
+                    else scriptReader.pause();
+                  } else {
+                    const targetScene = activeScene ?? script.scenes[0];
+                    if (targetScene) scriptReader.playScene(targetScene, script.language);
+                  }
+                }}
+                title="Read script aloud with distinct on-device character voices"
+              >
+                {ttsState.playing ? (ttsState.paused ? '▶ Resume' : '⏸ Pause') : '🔊 Read'}
+              </button>
+            )}
+            {ttsState.playing && (
+              <button className="icon small topbar-btn danger" onClick={() => scriptReader.stop()} title="Stop Read Aloud">
+                ■
+              </button>
+            )}
+
+            <div className="button-pair">
+              <button className="icon topbar-btn" onClick={undo} disabled={!canUndo} aria-label="Undo" title="Undo (⌘Z)">↶</button>
+              <button className="icon topbar-btn" onClick={redo} disabled={!canRedo} aria-label="Redo" title="Redo (⇧⌘Z)">↷</button>
+            </div>
+
+            {stage === 'screenplay' && (
+              <button className="icon topbar-btn" onClick={() => setFindOpen((v) => !v)} aria-label="Find and replace" title="Find & replace (⌘F)">⌕</button>
+            )}
+          </div>
+
+          <div className="topbar-divider" />
+
+          {/* Group 4: Utility Actions */}
+          <div className="topbar-group topbar-utilities">
+            <button className="tb topbar-btn" onClick={() => setDialog('characters')}>Characters</button>
+            {stage === 'screenplay' && (
+              <button className="tb topbar-btn" onClick={() => setDialog('check')}>Check{issues > 0 && <span className="badge">{issues}</span>}</button>
+            )}
+            <button className="tb topbar-btn" onClick={() => setDialog('versions')}>Versions</button>
+            <button className="tb topbar-btn subtle-gold" onClick={() => setDialog('benchmark')} title="Handwriting recognition benchmark & calibration">🔬 HWR Lab</button>
+            <button className="tb topbar-btn primary" onClick={() => setDialog('export')}>Export</button>
+            <button className="icon topbar-btn" onClick={() => setDialog('settings')} aria-label="Settings" title="Settings">⚙</button>
+          </div>
         </header>
 
         {/* Pinned Idea Bar (Pinned across all stages) */}
