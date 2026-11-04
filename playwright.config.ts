@@ -16,6 +16,29 @@ export default defineConfig({
     launchOptions: { env: { ...process.env, LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8' }, ...(fs.existsSync(localChromium) ? { executablePath: localChromium } : {}) },
     permissions: ['clipboard-read'],
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1194, height: 834 } } }],
+  projects: [
+    {
+      name: 'chromium',
+      testMatch: /app\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1194, height: 834 } },
+    },
+    {
+      name: 'webkit-ipad-pro-11',
+      testMatch: /ipad\.spec\.ts/,
+      use: {
+        ...devices['iPad Pro 11 landscape'],
+        browserName: 'webkit',
+      },
+    },
+    {
+      name: 'webkit-ipad-10th-portrait',
+      testMatch: /ipad\.spec\.ts/,
+      use: {
+        ...devices['iPad (gen 11)'],
+        viewport: { width: 820, height: 1180 },
+        browserName: 'webkit',
+      },
+    },
+  ],
   webServer: { command: 'npm run build && npx vite preview --port 4173 --strictPort', port: 4173, reuseExistingServer: true, timeout: 120_000 },
 });
