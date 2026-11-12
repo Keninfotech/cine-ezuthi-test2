@@ -25,6 +25,13 @@ export default function App() {
   });
 
   useEffect(() => {
+    try {
+      const ls = localStorage.getItem('cine_dark_mode');
+      if (ls !== null) {
+        document.documentElement.setAttribute('data-theme', ls === 'false' ? 'light' : 'dark');
+      }
+    } catch {}
+
     loadSettings().then(setSettings);
     // Request persistent storage on launch so Safari doesn't evict IndexedDB
     requestPersistence().catch(() => null);
@@ -33,6 +40,17 @@ export default function App() {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
+
+  useEffect(() => {
+    if (settings) {
+      const isDark = settings.darkMode !== false;
+      document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+      const metaTheme = document.querySelector('meta[name="theme-color"]');
+      if (metaTheme) {
+        metaTheme.setAttribute('content', isDark ? '#14151D' : '#F6F5F2');
+      }
+    }
+  }, [settings]);
 
   useEffect(() => {
     setScript(null);
@@ -103,7 +121,12 @@ export default function App() {
   return (
     <>
       {installBanner}
-      <Library onOpen={open} onSettings={() => setShowSettings(true)} />
+      <Library
+        onOpen={open}
+        onSettings={() => setShowSettings(true)}
+        isDark={settings.darkMode !== false}
+        onToggleDark={() => updateSettings({ ...settings, darkMode: settings.darkMode === false })}
+      />
       {showSettings && (
         <SettingsDialog
           settings={settings}

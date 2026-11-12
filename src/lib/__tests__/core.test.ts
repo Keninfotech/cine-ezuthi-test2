@@ -9,7 +9,7 @@ import {
 import { sampleScript } from '../sample';
 import { toFountain, breakdownCSV, toPlainText, titlePageHTML } from '../exporters';
 import { encryptJSON, decryptJSON, exportBackup, importBackup } from '../backup';
-import { saveScript, putMedia, listMedia, getScript } from '../db';
+import { saveScript, putMedia, listMedia, getScript, loadSettings, saveSettings, DEFAULT_SETTINGS } from '../db';
 import { isScratchOut, applyScratch } from '../ink';
 import type { Stroke } from '../types';
 import { calculateCER, calculateWER, BENCHMARK_SAMPLES, runBenchmark } from '../benchmark';
@@ -238,6 +238,26 @@ describe('benchmark & handwriting evaluation', () => {
     expect(results[0].wer).toBe(0);
     expect(results[0].latencyMs).toBeGreaterThanOrEqual(0);
     expect(results[0].success).toBe(true);
+  });
+});
+
+describe('settings & dark mode', () => {
+  test('DEFAULT_SETTINGS includes darkMode default as true', () => {
+    expect(DEFAULT_SETTINGS.darkMode).toBe(true);
+  });
+
+  test('loadSettings and saveSettings preserve darkMode preference', async () => {
+    const s = await loadSettings();
+    expect(s.darkMode).toBe(true);
+
+    await saveSettings({ ...s, darkMode: false });
+    const updated = await loadSettings();
+    expect(updated.darkMode).toBe(false);
+
+    // Toggle back to true
+    await saveSettings({ ...updated, darkMode: true });
+    const toggledBack = await loadSettings();
+    expect(toggledBack.darkMode).toBe(true);
   });
 });
 

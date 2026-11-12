@@ -128,14 +128,30 @@ export const DEFAULT_SETTINGS: Settings = {
   seenWelcome: false,
   handPreference: 'right',
   padHeight: 180,
+  darkMode: true,
 };
 
 export async function loadSettings(): Promise<Settings> {
   const s = (await (await db()).get('kv', 'settings')) as Partial<Settings> | undefined;
-  return { ...DEFAULT_SETTINGS, ...s, calibration: { ...DEFAULT_SETTINGS.calibration, ...s?.calibration } };
+  let savedDark = s?.darkMode;
+  if (savedDark === undefined && typeof localStorage !== 'undefined') {
+    const ls = localStorage.getItem('cine_dark_mode');
+    if (ls !== null) savedDark = ls === 'true';
+  }
+  return {
+    ...DEFAULT_SETTINGS,
+    ...s,
+    darkMode: savedDark ?? DEFAULT_SETTINGS.darkMode,
+    calibration: { ...DEFAULT_SETTINGS.calibration, ...s?.calibration },
+  };
 }
 
 export async function saveSettings(s: Settings) {
+  if (typeof localStorage !== 'undefined' && s.darkMode !== undefined) {
+    try {
+      localStorage.setItem('cine_dark_mode', String(s.darkMode));
+    } catch {}
+  }
   await (await db()).put('kv', s, 'settings');
 }
 

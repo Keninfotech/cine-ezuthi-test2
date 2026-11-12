@@ -53,6 +53,171 @@
   color-scheme: dark;
 }
 
+/* ==========================================================================
+   LIGHT EDITORIAL THEME
+   Crisp, high-contrast, paper-first aesthetic for daytime writing.
+   ========================================================================== */
+[data-theme="light"] {
+  --bg-app: #F6F5F2;
+  --bg: #F6F5F2;
+  --bg-workspace: #ECEAE4;
+  --bg2: #ECEAE4;
+  --bg-surface: #FFFFFF;
+  --bg3: #FFFFFF;
+  --bg-surface-hover: #F0EEE8;
+  --line: #D9D6CC;
+  --line-subtle: #E6E4DC;
+
+  --fg: #191A20;
+  --fg-secondary: #525666;
+  --muted: #797E90;
+
+  --gold: #A27624;
+  --gold-hover: #8C631C;
+  --gold-subtle: rgba(162, 118, 36, 0.12);
+  --primary: #A27624;
+  --primary-hover: #8C631C;
+  --accent: #375990;
+  --accent-hover: #294675;
+  --accent-subtle: rgba(55, 89, 144, 0.12);
+  --danger: #C84650;
+  --danger-hover: #AD343D;
+  --ok: #2E8454;
+
+  --paper: #FFFFFF;
+  --paper-line: #E2DDD2;
+  --paper-focus: #F7F5EE;
+  --ink: #1A1A1E;
+  --ink-secondary: #525048;
+
+  color-scheme: light;
+}
+
+[data-theme="light"] body {
+  background: var(--bg-app);
+  color: var(--fg);
+}
+
+[data-theme="light"] .brand-logo {
+  background: var(--bg-surface);
+  border-color: var(--line);
+}
+
+[data-theme="light"] .shelf-header {
+  background: #E8E5DD;
+  border-bottom-color: var(--line);
+}
+
+[data-theme="light"] .script-lang-pill {
+  background: var(--bg-surface);
+  border-color: var(--line);
+  color: var(--fg-secondary);
+}
+
+[data-theme="light"] .script-card:hover {
+  background: var(--bg-surface);
+}
+
+[data-theme="light"] .input {
+  background: #FFFFFF;
+  border-color: var(--line);
+  color: var(--fg);
+}
+
+[data-theme="light"] .seg {
+  background: #E5E3DC;
+  border-color: var(--line);
+}
+
+[data-theme="light"] .seg button.on {
+  background: #FFFFFF;
+  color: var(--fg);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+[data-theme="light"] .seg button:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--fg);
+}
+
+[data-theme="light"] .modal {
+  background: #FFFFFF;
+  border-color: var(--line);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.15);
+}
+
+[data-theme="light"] button.primary,
+[data-theme="light"] button.gold {
+  color: #FFFFFF;
+}
+
+[data-theme="light"] button.secondary:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.04);
+  border-color: var(--fg-secondary);
+}
+
+[data-theme="light"] button.subtle:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.04);
+  color: var(--fg);
+}
+
+[data-theme="light"] button.icon:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.06);
+  color: var(--fg);
+}
+
+[data-theme="light"] .topbar {
+  background: var(--bg-surface);
+  border-bottom-color: var(--line);
+}
+
+[data-theme="light"] .elbar {
+  background: var(--bg-surface);
+  border-bottom-color: var(--line);
+}
+
+[data-theme="light"] .status {
+  background: var(--bg-surface);
+  border-top-color: var(--line);
+}
+
+[data-theme="light"] .nav {
+  background: var(--bg-surface);
+  border-right-color: var(--line);
+}
+
+[data-theme="light"] .nav-head {
+  background: var(--bg-surface);
+  border-bottom-color: var(--line);
+}
+
+[data-theme="light"] .panel {
+  background: var(--bg-surface);
+  border-left-color: var(--line);
+}
+
+[data-theme="light"] .panel-head {
+  background: var(--bg-surface);
+  border-bottom-color: var(--line);
+}
+
+[data-theme="light"] .pad {
+  background: var(--bg-surface);
+  border-top-color: var(--line);
+}
+
+[data-theme="light"] .topbar-more-menu {
+  background: #FFFFFF;
+  border-color: var(--line);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.15);
+}
+
+[data-theme="light"] .topbar-btn.active,
+[data-theme="light"] .topbar-btn.on {
+  background: var(--gold-subtle);
+  color: var(--gold);
+}
+
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
 
@@ -343,10 +508,19 @@ textarea.input { resize: vertical; }
   color: var(--fg-secondary);
 }
 
+.lib-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lib-theme-btn,
 .lib-settings-btn {
   color: var(--muted);
   border: 1px solid transparent;
+  cursor: pointer;
 }
+.lib-theme-btn:hover,
 .lib-settings-btn:hover {
   color: var(--fg);
   border-color: var(--line);

@@ -560,6 +560,16 @@ export function SettingsDialog({
           <span><b>Manglish / Tanglish typing</b><br /><span className="muted small">Type “njaan vannu” → ഞാൻ വന്നു, “nandri” → நன்றி. Press Backspace straight after a word to keep in English.</span></span>
         </label>
 
+        <h4>Appearance</h4>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={settings.darkMode !== false}
+            onChange={(e) => onChange({ ...settings, darkMode: e.target.checked })}
+          />
+          <span><b>Dark mode</b><br /><span className="muted small">Switch between dark midnight studio theme and light theme.</span></span>
+        </label>
+
         <h4>Page Count Calibration (Script-Aware)</h4>
         <p className="muted small">1 page ≈ 1 minute is calibrated for Latin scripts. Malayalam, Tamil, Telugu, Kannada, and Hindi glyphs are wider, so each is weighted higher than a standard Courier character. Calibrate if your printed screenplay differs.</p>
         {(['ml', 'ta', 'te', 'kn', 'hi'] as const).map((l) => (

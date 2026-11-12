@@ -178,6 +178,7 @@ export interface Settings {
   handPreference?: 'right' | 'left';
   padHeight?: number;
   backupReminderDismissedAt?: number;
+  darkMode?: boolean;
 }
 
 export const uid = () =>

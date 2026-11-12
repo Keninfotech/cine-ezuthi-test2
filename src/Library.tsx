@@ -7,7 +7,41 @@ import { importBackup } from './lib/backup';
 import { Modal } from './ui/Modal';
 import { pageCount, DEFAULT_CALIBRATION } from './lib/screenplay';
 
-export function Library({ onOpen, onSettings }: { onOpen: (id: string) => void; onSettings: () => void }) {
+export function Library({
+  onOpen,
+  onSettings,
+  isDark = true,
+  onToggleDark,
+}: {
+  onOpen: (id: string) => void;
+  onSettings: () => void;
+  isDark?: boolean;
+  onToggleDark?: () => void;
+}) {
+  const [internalDark, setInternalDark] = useState<boolean>(() => {
+    if (typeof document !== 'undefined') {
+      return document.documentElement.getAttribute('data-theme') !== 'light';
+    }
+    return true;
+  });
+
+  const activeDark = onToggleDark !== undefined ? isDark : internalDark;
+
+  const handleToggleDark = () => {
+    if (onToggleDark) {
+      onToggleDark();
+    } else {
+      const next = !internalDark;
+      setInternalDark(next);
+      if (typeof document !== 'undefined') {
+        document.documentElement.setAttribute('data-theme', next ? 'dark' : 'light');
+        try {
+          localStorage.setItem('cine_dark_mode', String(next));
+        } catch {}
+      }
+    }
+  };
+
   const [scripts, setScripts] = useState<Script[] | null>(null);
   const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState('');
@@ -56,7 +90,34 @@ export function Library({ onOpen, onSettings }: { onOpen: (id: string) => void; 
             <p className="brand-tagline">Pen-first screenplay writing workspace for Indian regional cinema</p>
           </div>
         </div>
-        <button className="icon lib-settings-btn" onClick={onSettings} aria-label="Settings" title="Settings & Calibration">⚙</button>
+        <div className="lib-head-actions">
+          <button
+            className="icon lib-theme-btn"
+            onClick={handleToggleDark}
+            aria-label={activeDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={activeDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            data-testid="dark-mode-toggle"
+          >
+            {activeDark ? (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="5" />
+                <line x1="12" y1="1" x2="12" y2="3" />
+                <line x1="12" y1="21" x2="12" y2="23" />
+                <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+                <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+                <line x1="1" y1="12" x2="3" y2="12" />
+                <line x1="21" y1="12" x2="23" y2="12" />
+                <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+                <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+              </svg>
+            ) : (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+              </svg>
+            )}
+          </button>
+          <button className="icon lib-settings-btn" onClick={onSettings} aria-label="Settings" title="Settings & Calibration">⚙</button>
+        </div>
       </header>
 
       <div className="lib-actions">
