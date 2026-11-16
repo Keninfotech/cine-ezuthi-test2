@@ -1,5 +1,5 @@
 import { memo, useState } from 'react';
-import type { Block, ElementType, Scene, Stroke } from '../lib/types';
+import type { Block, ElementType, Lang, Scene, Stroke } from '../lib/types';
 import { cycleType, nextType, parseHeading, ELEMENT_LABEL } from '../lib/screenplay';
 import { transliterate, canTransliterate } from '../lib/translit';
 import { pickRecognizer } from '../lib/recognizer';
@@ -9,12 +9,13 @@ import { Field } from './Field';
 import { InkCanvas } from './InkCanvas';
 import { Modal } from '../ui/Modal';
 
-const TIME_OPTIONS: Record<string, string[]> = {
+export const TIME_OPTIONS: Record<Lang, string[]> = {
   ml: ['പകൽ', 'രാത്രി', 'രാവിലെ', 'വൈകുന്നേരം', 'DAY', 'NIGHT', 'CONTINUOUS'],
   ta: ['பகல்', 'இரவு', 'காலை', 'மாலை', 'DAY', 'NIGHT', 'CONTINUOUS'],
   te: ['పగలు', 'రాత్రి', 'ఉదయం', 'సాయంత్రం', 'DAY', 'NIGHT', 'CONTINUOUS'],
   kn: ['ದಿನ', 'ರಾತ್ರಿ', 'ಬೆಳಿಗ್ಗೆ', 'ಸಂಜೆ', 'DAY', 'NIGHT', 'CONTINUOUS'],
   hi: ['दिन', 'रात', 'सुबह', 'शाम', 'दोपहर', 'DAY', 'NIGHT', 'CONTINUOUS'],
+  or: ['ଦିନ', 'ରାତି', 'ସକାଳ', 'ସନ୍ଧ୍ୟା', 'DAY', 'NIGHT', 'CONTINUOUS'],
   en: ['DAY', 'NIGHT', 'MORNING', 'EVENING', 'CONTINUOUS', 'LATER'],
 };
 
@@ -54,7 +55,7 @@ function matcher(lang: string) {
     if (!v) return true;
     if (candidate.toLowerCase().startsWith(v)) return candidate !== value;
     if (canTransliterate(lang as any) && /[a-z]/i.test(v)) {
-      const t = transliterate(value.trim(), lang as any).replace(/[്്ംൻൽർൾൺं्]$/, '');
+      const t = transliterate(value.trim(), lang as any).replace(/[്്ംൻൽർൾൺं्୍ଂ]$/, '');
       return t.length > 0 && candidate.startsWith(t);
     }
     return false;
@@ -69,7 +70,7 @@ const BlockView = memo(function BlockView({ scene, block, index }: { scene: Scen
 
   const suggestions =
     block.type === 'character'
-      ? (v: string) => ctx.characters.filter((c) => match(v, c))
+      ? (v: string) => (ctx.characters ?? []).filter((c) => match(v, c))
       : block.type === 'transition'
         ? (v: string) => ['CUT TO:', 'DISSOLVE TO:', 'FADE OUT.', 'SMASH CUT TO:', 'MATCH CUT TO:', 'FADE IN:'].filter((c) => match(v, c))
         : undefined;
@@ -156,13 +157,14 @@ export const SceneView = memo(function SceneView({ scene, number, pages }: { sce
     const up = v.toUpperCase();
     if (!/^(INT|EXT|I\/E)\.?(\/EXT\.?)?\s/i.test(v)) return ['INT. ', 'EXT. ', 'INT./EXT. '].filter((x) => x.startsWith(up) && x !== up);
     const h = parseHeading(v);
-    const prefix = v.match(/^\S+\s+/)![0];
+    const prefix = v.match(/^\S+\s+/)?.[0] ?? '';
     if (/\s[-–—]\s*\S*$/.test(v)) {
       const partial = v.replace(/^.*[-–—]\s*/, '');
       const base = v.slice(0, v.length - partial.length);
-      return TIME_OPTIONS[ctx.lang].filter((t) => match(partial, t)).map((t) => base + t);
+      const options = (TIME_OPTIONS as Record<string, string[]>)[ctx.lang] ?? [];
+      return options.filter((t) => match(partial, t)).map((t) => base + t);
     }
-    return ctx.locations.filter((l) => l !== h.location && match(h.location, l)).map((l) => prefix + l + ' - ');
+    return (ctx.locations ?? []).filter((l) => l !== h.location && match(h.location, l)).map((l) => prefix + l + ' - ');
   };
 
   const handleStroke = (s: Stroke) => {

@@ -95,7 +95,7 @@ export function Field(p: Props) {
       setSugs([]);
       return;
     }
-    const list = p.suggestions(v);
+    const list = p.suggestions(v) ?? [];
     setSugs(list.slice(0, 6));
     setSel(0);
     navigated.current = false;

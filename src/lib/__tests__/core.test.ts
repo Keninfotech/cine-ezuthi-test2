@@ -15,6 +15,8 @@ import type { Stroke } from '../types';
 import { calculateCER, calculateWER, BENCHMARK_SAMPLES, runBenchmark } from '../benchmark';
 import type { Recognizer } from '../recognizer';
 import { findMatchingVoice, TTS_LANG_CODES } from '../tts';
+import { TIME_OPTIONS } from '../../editor/ScriptPage';
+import type { Lang } from '../types';
 
 describe('transliteration', () => {
   test.each([
@@ -313,6 +315,25 @@ describe('TTS voice matching', () => {
     ];
     expect(findMatchingVoice(voices, 'hi')?.name).toBe('Hindi Underscore');
     expect(findMatchingVoice(voices, 'or')?.name).toBe('Oriya ISO 639-2');
+  });
+});
+
+describe('heading suggestions TIME_OPTIONS', () => {
+  const supportedLangs: Lang[] = ['ml', 'ta', 'te', 'kn', 'hi', 'or', 'en'];
+
+  test('TIME_OPTIONS contains non-empty lists for all 7 supported languages', () => {
+    for (const lang of supportedLangs) {
+      expect(TIME_OPTIONS[lang]).toBeDefined();
+      expect(Array.isArray(TIME_OPTIONS[lang])).toBe(true);
+      expect(TIME_OPTIONS[lang].length).toBeGreaterThan(0);
+    }
+  });
+
+  test('safe fallback for unknown languages returns empty list without throwing', () => {
+    const unknownLang = 'fr' as Lang;
+    const options = (TIME_OPTIONS as Record<string, string[]>)[unknownLang] ?? [];
+    expect(options).toEqual([]);
+    expect(() => options.filter((t) => t.length > 0)).not.toThrow();
   });
 });
 
