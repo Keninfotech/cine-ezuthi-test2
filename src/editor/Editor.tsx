@@ -65,6 +65,7 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
     currentSceneId: null,
     currentBlockId: null,
     currentSpeaker: '',
+    error: null,
   });
 
   useEffect(() => {
@@ -282,6 +283,20 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
             </div>
           </div>
         </header>
+
+        {ttsState.error && (
+          <div className="tts-error" role="alert">
+            <span className="tts-error-text">⚠️ {ttsState.error}</span>
+            <button
+              className="tts-error-dismiss"
+              onClick={() => scriptReader.clearError()}
+              aria-label="Dismiss error"
+              title="Dismiss"
+            >
+              ✕
+            </button>
+          </div>
+        )}
 
         {/* Responsive "More" Dropdown Menu */}
         {moreOpen && (

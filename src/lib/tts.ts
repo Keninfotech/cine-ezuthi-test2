@@ -1,4 +1,5 @@
 import type { Lang, Scene } from './types';
+import { LANG_LABEL } from './types';
 import { cueName } from './screenplay';
 
 export interface TTSState {
@@ -7,6 +8,7 @@ export interface TTSState {
   currentSceneId: string | null;
   currentBlockId: string | null;
   currentSpeaker: string;
+  error: string | null;
 }
 
 export type TTSListener = (state: TTSState) => void;
@@ -15,6 +17,32 @@ interface VoiceProfile {
   pitch: number;
   rate: number;
   voice: SpeechSynthesisVoice | null;
+}
+
+export const TTS_LANG_CODES: Record<Lang, string> = {
+  ml: 'ml-IN',
+  ta: 'ta-IN',
+  te: 'te-IN',
+  kn: 'kn-IN',
+  hi: 'hi-IN',
+  or: 'or-IN',
+  en: 'en-IN',
+};
+
+/**
+ * Match voices strictly by language prefix (ml, ta, te, kn, hi, or, en).
+ * Does not fall back to an unrelated Indian language voice.
+ */
+export function findMatchingVoice(voices: SpeechSynthesisVoice[], lang: Lang): SpeechSynthesisVoice | null {
+  const prefix = lang.toLowerCase();
+  return (
+    voices.find((v) => {
+      const code = v.lang.toLowerCase().replace('_', '-');
+      if (code === prefix || code.startsWith(prefix + '-')) return true;
+      if (prefix === 'or' && (code === 'ory' || code.startsWith('ory-'))) return true;
+      return false;
+    }) ?? null
+  );
 }
 
 class ScriptReader {
@@ -28,8 +56,11 @@ class ScriptReader {
     currentSceneId: null,
     currentBlockId: null,
     currentSpeaker: '',
+    error: null,
   };
   private synth: SpeechSynthesis | null = typeof window !== 'undefined' ? window.speechSynthesis : null;
+  private currentUtterance: SpeechSynthesisUtterance | null = null;
+  private startTimeout: ReturnType<typeof setTimeout> | null = null;
 
   subscribe(listener: TTSListener): () => void {
     this.listeners.add(listener);
@@ -43,16 +74,20 @@ class ScriptReader {
     for (const l of this.listeners) l({ ...this.state });
   }
 
+  clearError() {
+    if (this.state.error) {
+      this.state.error = null;
+      this.notify();
+    }
+  }
+
   private getVoiceProfile(speaker: string, lang: Lang): VoiceProfile {
     if (this.characterProfiles.has(speaker)) {
       return this.characterProfiles.get(speaker)!;
     }
 
     const voices = this.synth?.getVoices() ?? [];
-    const langCode = lang === 'ml' ? 'ml' : lang === 'ta' ? 'ta' : lang === 'te' ? 'te' : lang === 'kn' ? 'kn' : lang === 'hi' ? 'hi' : lang === 'or' ? 'or' : 'en';
-    const langVoice = voices.find((v) => v.lang.toLowerCase().startsWith(langCode)) ??
-      voices.find((v) => v.lang.toLowerCase().includes('in')) ??
-      null;
+    const langVoice = findMatchingVoice(voices, lang);
 
     // Deterministically assign pitch and rate based on speaker name hash
     let hash = 0;
@@ -69,8 +104,8 @@ class ScriptReader {
       pitch = 0.95;
       rate = 0.95;
     } else {
-      // range 0.75 to 1.35 for distinct character acting voices
-      pitch = 0.75 + (abs % 7) * 0.1;
+      // range 0.85 to 1.15 for distinct character acting voices
+      pitch = 0.85 + (abs % 7) * 0.05;
       rate = 0.95 + ((abs >> 3) % 4) * 0.05;
     }
 
@@ -80,10 +115,29 @@ class ScriptReader {
   }
 
   playScene(scene: Scene, lang: Lang) {
-    this.stop();
-    this.queue = [];
+    if (this.startTimeout) {
+      clearTimeout(this.startTimeout);
+      this.startTimeout = null;
+    }
+    this.currentUtterance = null;
 
-    // Add heading
+    if (!this.synth) {
+      this.stop('Text-to-speech is not supported in this browser.');
+      return;
+    }
+
+    const voices = this.synth.getVoices();
+    const voice = findMatchingVoice(voices, lang);
+    if (!voice) {
+      const langName = LANG_LABEL[lang] ?? lang;
+      this.stop(`No ${langName} voice found in this browser. Install a ${langName} voice in your system settings.`);
+      return;
+    }
+
+    console.log(`[TTS] Voice selected: "${voice.name}" (${voice.lang}) for language "${lang}"`);
+
+    // Build speech queue
+    this.queue = [];
     if (scene.heading.trim()) {
       this.queue.push({
         sceneId: scene.id,
@@ -115,11 +169,31 @@ class ScriptReader {
       }
     }
 
-    if (!this.queue.length) return;
+    if (!this.queue.length) {
+      this.stop();
+      return;
+    }
+
+    // Cancel existing speech if active. In Chromium, cancel() right before speak()
+    // will cancel the new utterance unless there is a short delay.
+    const needsCancel = Boolean(this.synth.speaking || this.synth.pending);
+    if (needsCancel) {
+      this.synth.cancel();
+    }
+
     this.index = 0;
     this.state.playing = true;
     this.state.paused = false;
-    this.speakCurrent(lang);
+    this.state.error = null;
+    this.notify();
+
+    // Chrome needs a short delay after cancel() for the audio thread to reset
+    const delay = needsCancel ? 60 : 10;
+    this.startTimeout = setTimeout(() => {
+      this.startTimeout = null;
+      if (!this.state.playing) return;
+      this.speakCurrent(lang);
+    }, delay);
   }
 
   private speakCurrent(lang: Lang) {
@@ -136,19 +210,47 @@ class ScriptReader {
 
     const profile = this.getVoiceProfile(item.speaker, lang);
     const u = new SpeechSynthesisUtterance(item.text);
-    if (profile.voice) u.voice = profile.voice;
+    if (profile.voice) {
+      u.voice = profile.voice;
+      // Match u.lang strictly to the chosen voice's lang, or fallback to standard BCP-47
+      u.lang = profile.voice.lang || TTS_LANG_CODES[lang] || 'en-IN';
+    } else {
+      u.lang = TTS_LANG_CODES[lang] ?? 'en-IN';
+    }
     u.pitch = profile.pitch;
     u.rate = profile.rate;
-    u.lang = lang === 'ml' ? 'ml-IN' : lang === 'ta' ? 'ta-IN' : lang === 'te' ? 'te-IN' : lang === 'kn' ? 'kn-IN' : lang === 'hi' ? 'hi-IN' : lang === 'or' ? 'or-IN' : 'en-IN';
 
-    u.onend = () => {
-      if (!this.state.playing) return;
-      this.index++;
-      this.speakCurrent(lang);
+    console.log(`[TTS] Speaking item ${this.index + 1}/${this.queue.length}: speaker="${item.speaker}" voice="${u.voice?.name ?? 'default'}" lang="${u.lang}"`);
+
+    // Retain utterance reference on instance so V8 GC does not garbage-collect it mid-speech
+    this.currentUtterance = u;
+
+    let isCanceledOrErrored = false;
+
+    u.onstart = () => {
+      console.log(`[TTS] onstart: speaker="${item.speaker}" voice="${u.voice?.name ?? 'default'}"`);
     };
 
-    u.onerror = () => {
-      if (!this.state.playing) return;
+    u.onerror = (e) => {
+      isCanceledOrErrored = true;
+      if (this.currentUtterance === u) {
+        this.currentUtterance = null;
+      }
+      console.log(`[TTS] onerror: "${e.error}" speaker="${item.speaker}" voice="${u.voice?.name ?? 'default'}"`);
+      if (e.error === 'canceled' || e.error === 'interrupted') {
+        return;
+      }
+      const langName = LANG_LABEL[lang] ?? lang;
+      this.stop(`Text-to-speech error (${e.error || 'playback failed'}) for ${langName}.`);
+    };
+
+    u.onend = () => {
+      console.log(`[TTS] onend: speaker="${item.speaker}" voice="${u.voice?.name ?? 'default'}"`);
+      if (this.currentUtterance === u) {
+        this.currentUtterance = null;
+      }
+      // If utterance was canceled or errored, do not advance to the next block
+      if (!this.state.playing || isCanceledOrErrored) return;
       this.index++;
       this.speakCurrent(lang);
     };
@@ -172,20 +274,31 @@ class ScriptReader {
     }
   }
 
-  stop() {
-    if (this.synth) {
-      this.synth.cancel();
+  stop(error: string | null = null) {
+    if (this.startTimeout) {
+      clearTimeout(this.startTimeout);
+      this.startTimeout = null;
     }
+    this.currentUtterance = null;
+    if (this.synth) {
+      if (this.synth.speaking || this.synth.pending) {
+        this.synth.cancel();
+      }
+    }
+    const hadState = this.state.playing || this.state.paused || this.state.error !== error;
     this.state = {
       playing: false,
       paused: false,
       currentSceneId: null,
       currentBlockId: null,
       currentSpeaker: '',
+      error,
     };
     this.queue = [];
     this.index = 0;
-    this.notify();
+    if (hadState) {
+      this.notify();
+    }
   }
 }
 

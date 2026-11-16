@@ -14,6 +14,7 @@ import { isScratchOut, applyScratch } from '../ink';
 import type { Stroke } from '../types';
 import { calculateCER, calculateWER, BENCHMARK_SAMPLES, runBenchmark } from '../benchmark';
 import type { Recognizer } from '../recognizer';
+import { findMatchingVoice, TTS_LANG_CODES } from '../tts';
 
 describe('transliteration', () => {
   test.each([
@@ -266,6 +267,52 @@ describe('settings & dark mode', () => {
     await saveSettings({ ...updated, darkMode: true });
     const toggledBack = await loadSettings();
     expect(toggledBack.darkMode).toBe(true);
+  });
+});
+
+describe('TTS voice matching', () => {
+  test('TTS_LANG_CODES maps all 7 supported languages', () => {
+    expect(TTS_LANG_CODES.ml).toBe('ml-IN');
+    expect(TTS_LANG_CODES.ta).toBe('ta-IN');
+    expect(TTS_LANG_CODES.te).toBe('te-IN');
+    expect(TTS_LANG_CODES.kn).toBe('kn-IN');
+    expect(TTS_LANG_CODES.hi).toBe('hi-IN');
+    expect(TTS_LANG_CODES.or).toBe('or-IN');
+    expect(TTS_LANG_CODES.en).toBe('en-IN');
+  });
+
+  test('findMatchingVoice matches strictly by language prefix and ignores unrelated voices', () => {
+    const mockVoices = [
+      { name: 'Google हिन्दी', lang: 'hi-IN' } as SpeechSynthesisVoice,
+      { name: 'Microsoft Swara - Tamil (India)', lang: 'ta-IN' } as SpeechSynthesisVoice,
+      { name: 'Google മലയാളം', lang: 'ml-IN' } as SpeechSynthesisVoice,
+      { name: 'Microsoft David - English (United States)', lang: 'en-US' } as SpeechSynthesisVoice,
+      { name: 'Odia Voice', lang: 'or-IN' } as SpeechSynthesisVoice,
+    ];
+
+    // Hindi matches hi-IN
+    expect(findMatchingVoice(mockVoices, 'hi')?.name).toBe('Google हिन्दी');
+    // Tamil matches ta-IN
+    expect(findMatchingVoice(mockVoices, 'ta')?.name).toBe('Microsoft Swara - Tamil (India)');
+    // Malayalam matches ml-IN
+    expect(findMatchingVoice(mockVoices, 'ml')?.name).toBe('Google മലയാളം');
+    // English matches en-US
+    expect(findMatchingVoice(mockVoices, 'en')?.name).toBe('Microsoft David - English (United States)');
+    // Odia matches or-IN
+    expect(findMatchingVoice(mockVoices, 'or')?.name).toBe('Odia Voice');
+
+    // Kannada and Telugu are not in mockVoices; must return null without falling back to Hindi or Tamil
+    expect(findMatchingVoice(mockVoices, 'kn')).toBeNull();
+    expect(findMatchingVoice(mockVoices, 'te')).toBeNull();
+  });
+
+  test('findMatchingVoice handles underscore format and alternative Odia codes', () => {
+    const voices = [
+      { name: 'Hindi Underscore', lang: 'hi_IN' } as SpeechSynthesisVoice,
+      { name: 'Oriya ISO 639-2', lang: 'ory-IN' } as SpeechSynthesisVoice,
+    ];
+    expect(findMatchingVoice(voices, 'hi')?.name).toBe('Hindi Underscore');
+    expect(findMatchingVoice(voices, 'or')?.name).toBe('Oriya ISO 639-2');
   });
 });
 
