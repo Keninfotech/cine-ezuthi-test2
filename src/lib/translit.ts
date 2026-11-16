@@ -167,7 +167,38 @@ const HI: Table = {
   dropFinalVirama: true,
 };
 
-const TABLES: Partial<Record<Lang, Table>> = { ml: ML, ta: TA, te: TE, kn: KN, hi: HI };
+const OR: Table = {
+  virama: '୍',
+  vowels: {
+    a: ['ଅ', ''],
+    aa: ['ଆ', 'ା'], A: ['ଆ', 'ା'],
+    i: ['ଇ', 'ି'],
+    ii: ['ଈ', 'ୀ'], ee: ['ଈ', 'ୀ'], I: ['ଈ', 'ୀ'],
+    u: ['ଉ', 'ୁ'],
+    uu: ['ଊ', 'ୂ'], oo: ['ଊ', 'ୂ'], U: ['ଊ', 'ୂ'],
+    e: ['ଏ', 'େ'],
+    E: ['ଏ', 'େ'], ae: ['ଏ', 'େ'],
+    ai: ['ଐ', 'ୈ'],
+    o: ['ଓ', 'ୋ'],
+    O: ['ଓ', 'ୋ'], oa: ['ଓ', 'ୋ'],
+    au: ['ଔ', 'ୌ'], ou: ['ଔ', 'ୌ'],
+    'R^': ['ଋ', 'ୃ'], ri: ['ଋ', 'ୃ'],
+  },
+  consonants: {
+    k: 'କ', kh: 'ଖ', g: 'ଗ', gh: 'ଘ', ng: 'ଙ', nk: 'ଙ୍କ',
+    ch: 'ଚ', chh: 'ଛ', c: 'କ', j: 'ଜ', jh: 'ଝ', nj: 'ଞ',
+    T: 'ଟ', Th: 'ଠ', D: 'ଡ', Dh: 'ଢ', N: 'ଣ',
+    t: 'ତ', tt: 'ତ୍ତ', th: 'ଥ', d: 'ଦ', dh: 'ଧ', n: 'ନ',
+    p: 'ପ', ph: 'ଫ', f: 'ଫ', b: 'ବ', bh: 'ଭ', m: 'ମ',
+    y: 'ଯ', Y: 'ୟ', r: 'ର', l: 'ଲ', L: 'ଳ', v: 'ୱ', w: 'ୱ',
+    sh: 'ଶ', S: 'ଶ', Sh: 'ଷ', s: 'ସ', h: 'ହ',
+    z: 'ଜ', q: 'କ', x: 'କ୍ସ', ksh: 'କ୍ଷ', gy: 'ଜ୍ଞ', tr: 'ତ୍ର',
+  },
+  finals: { m: 'ଂ', M: 'ଂ' },
+  dropFinalVirama: true,
+};
+
+const TABLES: Partial<Record<Lang, Table>> = { ml: ML, ta: TA, te: TE, kn: KN, hi: HI, or: OR };
 
 function tokens(t: Table) {
   const all = [...Object.keys(t.vowels), ...Object.keys(t.consonants)];

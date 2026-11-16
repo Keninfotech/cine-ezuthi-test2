@@ -571,8 +571,8 @@ export function SettingsDialog({
         </label>
 
         <h4>Page Count Calibration (Script-Aware)</h4>
-        <p className="muted small">1 page ≈ 1 minute is calibrated for Latin scripts. Malayalam, Tamil, Telugu, Kannada, and Hindi glyphs are wider, so each is weighted higher than a standard Courier character. Calibrate if your printed screenplay differs.</p>
-        {(['ml', 'ta', 'te', 'kn', 'hi'] as const).map((l) => (
+        <p className="muted small">1 page ≈ 1 minute is calibrated for Latin scripts. Malayalam, Tamil, Telugu, Kannada, Hindi, and Odia glyphs are wider, so each is weighted higher than a standard Courier character. Calibrate if your printed screenplay differs.</p>
+        {(['ml', 'ta', 'te', 'kn', 'hi', 'or'] as const).map((l) => (
           <label key={l} className="slider">
             {LANG_LABEL[l]} width factor: ×{(cal[l] ?? DEFAULT_CALIBRATION[l]).toFixed(2)}
             <input type="range" min={1} max={2.2} step={0.05} value={cal[l] ?? DEFAULT_CALIBRATION[l]} onChange={(e) => onChange({ ...settings, calibration: { ...cal, [l]: +e.target.value } })} />

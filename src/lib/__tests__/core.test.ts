@@ -45,6 +45,11 @@ describe('transliteration', () => {
     ['ghar', 'घर'],
     ['kya', 'क्या'],
   ])('Hinglish %s → %s', (a, b) => expect(transliterate(a, 'hi')).toBe(b));
+  test.each([
+    ['namaskaar', 'ନମସ୍କାର'],
+    ['ghar', 'ଘର'],
+    ['baapaa', 'ବାପା'],
+  ])('Odianglish %s → %s', (a, b) => expect(transliterate(a, 'or')).toBe(b));
   test('leaves existing Indic text, digits and punctuation alone', () => {
     expect(transliterate('രാമു: 2 chaaya!', 'ml')).toBe('രാമു: 2 ചായ!');
   });
@@ -63,16 +68,19 @@ describe('screenplay rules', () => {
     expect(detectScript('నేను')).toBe('te');
     expect(detectScript('ನಾನು')).toBe('kn');
     expect(detectScript('नमस्ते')).toBe('hi');
+    expect(detectScript('ଓଡ଼ିଆ')).toBe('or');
     expect(detectScript('ഒരു ചായ, please')).toBe('mixed');
     expect(detectScript('123')).toBe('none');
   });
-  test('headings in English, Malayalam, Tamil, Telugu, Kannada, and Hindi', () => {
+  test('headings in English, Malayalam, Tamil, Telugu, Kannada, Hindi, and Odia', () => {
     expect(parseHeading('INT. ചായക്കട - രാവിലെ')).toMatchObject({ intExt: 'INT', location: 'ചായക്കട', timeNormalized: 'MORNING' });
     expect(parseHeading('ext. bus stop — night')).toMatchObject({ intExt: 'EXT', location: 'bus stop', timeNormalized: 'NIGHT' });
     expect(parseHeading('வெளி. கோவில் - இரவு')).toMatchObject({ location: 'கோவில்', timeNormalized: 'NIGHT' });
     expect(parseHeading('INT. ఇల్లు - పగలు')).toMatchObject({ location: 'ఇల్లు', timeNormalized: 'DAY' });
     expect(parseHeading('INT. ಮನೆ - ದಿನ')).toMatchObject({ location: 'ಮನೆ', timeNormalized: 'DAY' });
     expect(parseHeading('INT. घर - दिन')).toMatchObject({ location: 'घर', timeNormalized: 'DAY' });
+    expect(parseHeading('INT. ଘର - ଦିନ')).toMatchObject({ location: 'ଘର', timeNormalized: 'DAY' });
+    expect(parseHeading('ବାହ୍ୟ. ବସ ଷ୍ଟାଣ୍ଡ - ରାତି')).toMatchObject({ intExt: 'ବାହ୍ୟ', location: 'ବସ ଷ୍ଟାଣ୍ଡ', timeNormalized: 'NIGHT' });
     expect(parseHeading('आंतरिक. घर - रात')).toMatchObject({ location: 'घर', timeNormalized: 'NIGHT' });
   });
   test('shot list generator', () => {
@@ -110,7 +118,7 @@ describe('screenplay rules', () => {
     const s = sampleScript();
     s.scenes[0].blocks[0].text = 'പുറത്ത് കനത്ത മഴ പെയ്യുന്നു. '.repeat(20);
     const ml = pageCount(s, DEFAULT_CALIBRATION).pages;
-    const flat = pageCount(s, { en: 1, ml: 1, ta: 1, te: 1, kn: 1, hi: 1 }).pages;
+    const flat = pageCount(s, { en: 1, ml: 1, ta: 1, te: 1, kn: 1, hi: 1, or: 1 }).pages;
     expect(ml).toBeGreaterThan(flat);
   });
   test('eighths', () => {

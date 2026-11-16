@@ -1,4 +1,4 @@
-export type Lang = 'ml' | 'ta' | 'te' | 'kn' | 'hi' | 'en';
+export type Lang = 'ml' | 'ta' | 'te' | 'kn' | 'hi' | 'or' | 'en';
 
 export type ElementType =
   | 'action'
@@ -190,6 +190,7 @@ export const LANG_LABEL: Record<Lang, string> = {
   te: 'Telugu',
   kn: 'Kannada',
   hi: 'Hindi',
+  or: 'Odia',
   en: 'English',
 };
 
@@ -199,5 +200,6 @@ export const LANG_NATIVE: Record<Lang, string> = {
   te: 'తెలుగు',
   kn: 'ಕನ್ನಡ',
   hi: 'हिन्दी',
+  or: 'ଓଡ଼ିଆ',
   en: 'English',
 };

@@ -49,7 +49,7 @@ class ScriptReader {
     }
 
     const voices = this.synth?.getVoices() ?? [];
-    const langCode = lang === 'ml' ? 'ml' : lang === 'ta' ? 'ta' : lang === 'te' ? 'te' : lang === 'kn' ? 'kn' : lang === 'hi' ? 'hi' : 'en';
+    const langCode = lang === 'ml' ? 'ml' : lang === 'ta' ? 'ta' : lang === 'te' ? 'te' : lang === 'kn' ? 'kn' : lang === 'hi' ? 'hi' : lang === 'or' ? 'or' : 'en';
     const langVoice = voices.find((v) => v.lang.toLowerCase().startsWith(langCode)) ??
       voices.find((v) => v.lang.toLowerCase().includes('in')) ??
       null;
@@ -139,7 +139,7 @@ class ScriptReader {
     if (profile.voice) u.voice = profile.voice;
     u.pitch = profile.pitch;
     u.rate = profile.rate;
-    u.lang = lang === 'ml' ? 'ml-IN' : lang === 'ta' ? 'ta-IN' : lang === 'te' ? 'te-IN' : lang === 'kn' ? 'kn-IN' : 'en-IN';
+    u.lang = lang === 'ml' ? 'ml-IN' : lang === 'ta' ? 'ta-IN' : lang === 'te' ? 'te-IN' : lang === 'kn' ? 'kn-IN' : lang === 'hi' ? 'hi-IN' : lang === 'or' ? 'or-IN' : 'en-IN';
 
     u.onend = () => {
       if (!this.state.playing) return;

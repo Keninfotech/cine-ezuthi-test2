@@ -33,6 +33,7 @@ const LANG_LABELS: Record<Lang, string> = {
   ta: 'தமிழ்',
   te: 'తెలుగు',
   hi: 'हिन्दी',
+  or: 'ଓଡ଼ିଆ',
   en: 'English',
 };
 
@@ -395,7 +396,7 @@ export function TabletPageWriter({
     setFloatingCands(null);
   };
 
-  const langs: Lang[] = ['kn', 'ml', 'ta', 'te', 'hi', 'en'];
+  const langs: Lang[] = ['kn', 'ml', 'ta', 'te', 'hi', 'or', 'en'];
 
   return (
     <div className="tablet-page-writer-container" style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', pointerEvents: 'none' }}>

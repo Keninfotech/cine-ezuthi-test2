@@ -50,6 +50,7 @@ const RE_TA = /[஀-௿]/;
 const RE_TE = /[\u0C00-\u0C7F]/;
 const RE_KN = /[\u0C80-\u0CFF]/;
 const RE_HI = /[\u0900-\u097F]/;
+const RE_OR = /[\u0B00-\u0B7F]/;
 const RE_LAT = /[A-Za-z]/;
 
 /** Detect which script(s) a piece of text is written in. */
@@ -60,6 +61,7 @@ export function detectScript(text: string): ScriptTag {
   if (RE_TE.test(text)) found.add('te');
   if (RE_KN.test(text)) found.add('kn');
   if (RE_HI.test(text)) found.add('hi');
+  if (RE_OR.test(text)) found.add('or');
   if (RE_LAT.test(text)) found.add('en');
   if (found.size === 0) return 'none';
   if (found.size > 1) return 'mixed';
@@ -76,6 +78,7 @@ const TIME_WORDS: Record<string, string> = {
   'పగలు': 'DAY', 'రాత్రి': 'NIGHT', 'ఉదయం': 'MORNING', 'సాయంత్రం': 'EVENING',
   'ದಿನ': 'DAY', 'ರಾತ್ರಿ': 'NIGHT', 'ಬೆಳಿಗ್ಗೆ': 'MORNING', 'ಸಂಜೆ': 'EVENING',
   'दिन': 'DAY', 'रात': 'NIGHT', 'सुबह': 'MORNING', 'शाम': 'EVENING', 'दोपहर': 'AFTERNOON', 'भोर': 'DAWN', 'गोधूलि': 'DUSK',
+  'ଦିନ': 'DAY', 'ରାତି': 'NIGHT', 'ସକାଳ': 'MORNING', 'ସନ୍ଧ୍ୟା': 'EVENING', 'ଅପରାହ୍ନ': 'AFTERNOON', 'ପ୍ରଭାତ': 'DAWN',
 };
 
 export interface ParsedHeading {
@@ -87,7 +90,7 @@ export interface ParsedHeading {
 
 export function parseHeading(h: string): ParsedHeading {
   const s = h.trim();
-  const m = s.match(/^(INT\.?\/EXT\.?|EXT\.?\/INT\.?|I\/E\.?|INT\.?|EXT\.?|ഇന്റ്\.?|എക്സ്റ്റ്\.?|உள்\.?|வெளி\.?|ఇంట్\.?|ఎక్స్ట్\.?|ಒಳ\.?|ಹೊರ\.?|आंतरिक\.?|बाह्य\.?|आन्तरिक\.?)\s*/i);
+  const m = s.match(/^(INT\.?\/EXT\.?|EXT\.?\/INT\.?|I\/E\.?|INT\.?|EXT\.?|ഇന്റ്\.?|എക്സ്റ്റ്\.?|உள்\.?|வெளி\.?|ఇంట్\.?|ఎక్స్ట్\.?|ಒಳ\.?|ಹೊರ\.?|आंतरिक\.?|बाह्य\.?|आन्तरिक\.?|ଆଭ୍ୟନ୍ତରୀଣ\.?|ବାହ୍ୟ\.?|ଇଣ୍ଟ\.?|ଏକ୍ସଟ\.?|ଇଂଟ\.?)\s*/i);
   const intExt = m ? m[1].toUpperCase().replace(/\.$/, '') : '';
   let rest = m ? s.slice(m[0].length) : s;
   let time = '';
@@ -222,7 +225,7 @@ const WIDTH: Record<ElementType | 'heading', number> = {
 };
 const LINES_PER_PAGE = 55;
 
-export const DEFAULT_CALIBRATION: Settings['calibration'] = { en: 1, ml: 1.45, ta: 1.55, te: 1.48, kn: 1.48, hi: 1.45 };
+export const DEFAULT_CALIBRATION: Settings['calibration'] = { en: 1, ml: 1.45, ta: 1.55, te: 1.48, kn: 1.48, hi: 1.45, or: 1.48 };
 
 /** Visual width of text in "Courier character" units. Indic clusters are wider than Latin letters. */
 export function visualWidth(text: string, cal: Settings['calibration']): number {
@@ -233,6 +236,7 @@ export function visualWidth(text: string, cal: Settings['calibration']): number 
     else if (RE_TE.test(g)) w += cal.te ?? 1.48;
     else if (RE_KN.test(g)) w += cal.kn ?? 1.48;
     else if (RE_HI.test(g)) w += cal.hi ?? 1.45;
+    else if (RE_OR.test(g)) w += cal.or ?? 1.48;
     else w += 1;
   }
   return w;

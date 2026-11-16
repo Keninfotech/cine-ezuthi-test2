@@ -185,6 +185,20 @@ export const BENCHMARK_SAMPLES: BenchmarkSample[] = [
       makeStroke([[30, 50], [195, 50]]), // शिरोरेखा (top bar)
     ],
   },
+  {
+    id: 'or_sample_1',
+    name: 'Odia Pure: ନମସ୍କାର (Hello)',
+    language: 'or',
+    groundTruth: 'ନମସ୍କାର',
+    isMixed: false,
+    area: { width: 360, height: 160 },
+    strokes: [
+      makeStroke([[40, 80], [55, 60], [70, 80], [55, 105]]), // ନ
+      makeStroke([[90, 80], [105, 60], [120, 80], [115, 105]]), // ମ
+      makeStroke([[140, 80], [155, 60], [170, 80], [155, 105]]), // ସ୍କା
+      makeStroke([[190, 60], [205, 80], [195, 105]]), // ର
+    ],
+  },
 ];
 
 /**

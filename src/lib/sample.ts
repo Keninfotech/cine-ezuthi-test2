@@ -12,6 +12,7 @@ const defaultHeading = (language: Lang): string => {
     case 'te': return 'INT. ఇల్లు - పగలు';
     case 'kn': return 'INT. ಮನೆ - ದಿನ';
     case 'hi': return 'INT. घर - दिन';
+    case 'or': return 'INT. ଘର - ଦିନ';
     default: return 'INT. HOUSE - DAY';
   }
 };

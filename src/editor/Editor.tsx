@@ -368,7 +368,7 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
             <div className="spacer" />
             {canTransliterate(script.language) && (
               <button onPointerDown={keep} className={'translit' + (translit ? ' on' : '')} onClick={() => setTranslit((v) => !v)} title="Phonetic typing" aria-pressed={translit}>
-                {script.language === 'ml' ? 'അ' : script.language === 'ta' ? 'அ' : script.language === 'te' ? 'అ' : script.language === 'kn' ? 'ಅ' : 'A'} ← a
+                {script.language === 'ml' ? 'അ' : script.language === 'ta' ? 'அ' : script.language === 'te' ? 'అ' : script.language === 'kn' ? 'ಅ' : script.language === 'hi' ? 'अ' : script.language === 'or' ? 'ଅ' : 'A'} ← a
               </button>
             )}
             {isTabDevice && (

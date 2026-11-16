@@ -22,7 +22,7 @@ export interface Recognizer {
   recognize(strokes: Stroke[], lang: Lang, area: { width: number; height: number }): Promise<Recognition>;
 }
 
-const BCP47: Record<Lang, string> = { ml: 'ml', ta: 'ta', te: 'te', kn: 'kn', hi: 'hi', en: 'en' };
+const BCP47: Record<Lang, string> = { ml: 'ml', ta: 'ta', te: 'te', kn: 'kn', hi: 'hi', or: 'or', en: 'en' };
 
 // ---------- 1. W3C Handwriting Recognition API ----------
 
