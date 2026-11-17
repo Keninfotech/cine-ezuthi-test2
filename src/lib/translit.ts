@@ -21,6 +21,10 @@ interface Table {
   anusvara?: string;
   /** word-final "a" after a consonant is long ā (Hinglish: tha, gaya) */
   finalALong?: boolean;
+  /** capitals that stay phonetic when they start a Capitalised word (e.g. Daali → ଡାଲି) */
+  keepInitialCaps?: string[];
+  /** consonant tokens that change form after a virama (Odia y → ୟ) */
+  postVirama?: Record<string, string>;
 }
 
 const NASAL_BEFORE = /^[kgcjtdpbsf]/i;
@@ -106,7 +110,7 @@ const TE: Table = {
   },
   consonants: {
     k: 'క', kh: 'ఖ', g: 'గ', gh: 'ఘ', ng: 'ంగ', nk: 'ంక',
-    ch: 'చ', chh: 'ఛ', c: 'క', j: 'జ', jh: 'ఝ', nj: 'ఞ',
+    ch: 'చ', chh: 'ఛ', c: 'క', j: 'జ', jh: 'ఝ', nj: 'ంజ',
     T: 'ట', Th: 'ఠ', D: 'డ', Dh: 'ఢ', N: 'ణ',
     t: 'త', th: 'త', thh: 'థ', tt: 'త్త', TT: 'ట్ట',
     d: 'ద', dh: 'ధ', dd: 'ద్ద', DD: 'డ్డ',
@@ -114,7 +118,7 @@ const TE: Table = {
     p: 'ప', ph: 'ఫ', f: 'ఫ', b: 'బ', bh: 'భ', m: 'మ',
     y: 'య', r: 'ర', R: 'ఱ', l: 'ల', L: 'ళ', v: 'వ', w: 'వ',
     sh: 'శ', S: 'శ', Sh: 'ష', s: 'స', h: 'హ',
-    z: 'జ', q: 'క', x: 'క్స', ksh: 'క్ష', tr: 'త్ర', gy: 'జ్ఞ',
+    z: 'జ', q: 'క', x: 'క్స', ksh: 'క్ష', tr: 'త్ర',
   },
   finals: { m: 'ం' },
 };
@@ -139,7 +143,7 @@ const KN: Table = {
   },
   consonants: {
     k: 'ಕ', kh: 'ಖ', g: 'ಗ', gh: 'ಘ', ng: 'ಂಗ', nk: 'ಂಕ',
-    ch: 'ಚ', chh: 'ಛ', c: 'ಕ', j: 'ಜ', jh: 'ಝ', nj: 'ಞ',
+    ch: 'ಚ', chh: 'ಛ', c: 'ಕ', j: 'ಜ', jh: 'ಝ', nj: 'ಂಜ',
     T: 'ಟ', Th: 'ಠ', D: 'ಡ', Dh: 'ಢ', N: 'ಣ',
     t: 'ತ', th: 'ತ', thh: 'ಥ', tt: 'ತ್ತ', TT: 'ಟ್ಟ',
     d: 'ದ', dh: 'ಧ', dd: 'ದ್ದ', DD: 'ಡ್ಡ',
@@ -147,7 +151,7 @@ const KN: Table = {
     p: 'ಪ', ph: 'ಫ', f: 'ಫ', b: 'ಬ', bh: 'ಭ', m: 'ಮ',
     y: 'ಯ', r: 'ರ', R: 'ಱ', l: 'ಲ', L: 'ಳ', v: 'ವ', w: 'ವ',
     sh: 'ಶ', S: 'ಶ', Sh: 'ಷ', s: 'ಸ', h: 'ಹ',
-    z: 'ಜ', q: 'ಕ', x: 'ಕ್ಸ', ksh: 'ಕ್ಷ', tr: 'ತ್ರ', gy: 'ಜ್ಞ',
+    z: 'ಜ', q: 'ಕ', x: 'ಕ್ಸ', ksh: 'ಕ್ಷ', tr: 'ತ್ರ',
   },
   finals: {},
 };
@@ -156,6 +160,7 @@ const HI: Table = {
   virama: '्',
   anusvara: 'ं',
   finalALong: true,
+  keepInitialCaps: ['T', 'D'],
   vowels: {
     a: ['अ', ''],
     aa: ['आ', 'ा'], A: ['आ', 'ा'],
@@ -173,7 +178,7 @@ const HI: Table = {
   },
   consonants: {
     k: 'क', kh: 'ख', g: 'ग', gh: 'घ', ng: 'ंग', nk: 'ंक',
-    ch: 'च', chh: 'छ', c: 'क', j: 'ज', jh: 'झ', nj: 'ञ',
+    ch: 'च', chh: 'छ', c: 'क', j: 'ज', jh: 'झ', nj: 'ंज',
     cch: 'च्छ', chch: 'च्छ',
     T: 'ट', Th: 'ठ', D: 'ड', Dh: 'ढ', N: 'ण',
     t: 'त', tt: 'त्त', TT: 'ट्ट', th: 'थ', d: 'द', dh: 'ध',
@@ -189,6 +194,8 @@ const HI: Table = {
 
 const OR: Table = {
   virama: '୍',
+  keepInitialCaps: ['T', 'D'],
+  postVirama: { y: 'ୟ' },
   vowels: {
     a: ['ଅ', ''],
     aa: ['ଆ', 'ା'], A: ['ଆ', 'ା'],
@@ -212,9 +219,9 @@ const OR: Table = {
     t: 'ତ', tt: 'ତ୍ତ', TT: 'ଟ୍ଟ', th: 'ଥ', d: 'ଦ', dh: 'ଧ',
     dd: 'ଦ୍ଦ', DD: 'ଡ୍ଡ', n: 'ନ', nn: 'ନ୍ନ',
     p: 'ପ', ph: 'ଫ', f: 'ଫ', b: 'ବ', bh: 'ଭ', m: 'ମ',
-    y: 'ଯ', Y: 'ୟ', r: 'ର', l: 'ଲ', L: 'ଳ', v: 'ୱ', w: 'ୱ',
+    y: 'ଯ', Y: 'ୟ', r: 'ର', l: 'ଲ', L: 'ଳ', v: 'ବ', w: 'ବ',
     sh: 'ଶ', S: 'ଶ', Sh: 'ଷ', s: 'ସ', h: 'ହ',
-    z: 'ଜ', q: 'କ', x: 'କ୍ସ', ksh: 'କ୍ଷ', gy: 'ଜ୍ଞ', tr: 'ତ୍ର',
+    z: 'ଜ', q: 'କ', x: 'କ୍ସ', ksh: 'କ୍ଷ', tr: 'ତ୍ର',
   },
   finals: {},
   dropFinalVirama: true,
@@ -280,12 +287,15 @@ export const COMMON_WORDS: Partial<Record<Lang, Record<string, string>>> = {
     dhanyavada: 'ಧನ್ಯವಾದ',
     dhanyavadagalu: 'ಧನ್ಯವಾದಗಳು',
     krishna: 'ಕೃಷ್ಣ',
+    ramu: 'ರಾಮು',
   },
   hi: {
     kya: 'क्या',
     kyaa: 'क्या',
     mein: 'में',
     krishna: 'कृष्ण',
+    taka: 'टाका',
+    taaka: 'टाका',
     hindi: 'हिन्दी',
     hindustani: 'हिन्दुस्तानी',
     hindustan: 'हिन्दुस्तान',
@@ -348,6 +358,14 @@ export const COMMON_WORDS: Partial<Record<Lang, Record<string, string>>> = {
     yeh: 'यह',
     woh: 'वह',
     voh: 'वह',
+    dinesh: 'दिनेश',
+    tarun: 'तरुण',
+    deepak: 'दीपक',
+    tanvi: 'तन्वी',
+    divya: 'दिव्या',
+    dharma: 'धर्म',
+    dharm: 'धर्म',
+    thakur: 'ठाकुर',
   },
   te: {
     telugu: 'తెలుగు',
@@ -380,8 +398,13 @@ export const COMMON_WORDS: Partial<Record<Lang, Record<string, string>>> = {
     anna: 'అన్న',
     akka: 'అక్క',
     krishna: 'కృష్ణ',
+    ramu: 'రాము',
   },
   ta: {
+    dheena: 'தீனா',
+    srividhya: 'ஸ்ரீவித்யா',
+    sri: 'ஸ்ரீ',
+    sridevi: 'ஸ்ரீதேவி',
     tamil: 'தமிழ்',
     tamizh: 'தமிழ்',
     vanakkam: 'வணக்கம்',
@@ -407,6 +430,7 @@ export const COMMON_WORDS: Partial<Record<Lang, Record<string, string>>> = {
     maalai: 'மாலை',
     iravu: 'இரவு',
     kadhal: 'காதல்',
+    ramu: 'ராமு',
   },
   or: {
     odia: 'ଓଡ଼ିଆ',
@@ -433,6 +457,12 @@ export const COMMON_WORDS: Partial<Record<Lang, Record<string, string>>> = {
     rati: 'ରାତି',
     sakala: 'ସକାଳ',
     sandhya: 'ସନ୍ଧ୍ୟା',
+    dinesh: 'ଦିନେଶ',
+    tarun: 'ତରୁଣ',
+    deepak: 'ଦୀପକ',
+    tanvi: 'ତନ୍ୱୀ',
+    divya: 'ଦିବ୍ୟା',
+    ramu: 'ରାମୁ',
   },
   ml: {
     malayalam: 'മലയാളം',
@@ -452,6 +482,7 @@ export const COMMON_WORDS: Partial<Record<Lang, Record<string, string>>> = {
     njan: 'ഞാൻ',
     vannu: 'വന്നു',
     poyi: 'പോയി',
+    ramu: 'രാമു',
   },
 };
 
@@ -474,7 +505,9 @@ export function transliterateWord(word: string, lang: Lang): string {
   if (dict && Object.prototype.hasOwnProperty.call(dict, lower)) return dict[lower];
 
   // Sentence-case ("Amma", "Ramu") is ordinary capitalisation, not a phonetic capital.
-  if (/^[A-Z][a-z]+$/.test(word)) word = word[0].toLowerCase() + word.slice(1);
+  if (/^[A-Z][a-z]+$/.test(word) && !(t.keepInitialCaps?.includes(word[0]) && word[1] !== 'h')) {
+    word = word[0].toLowerCase() + word.slice(1);
+  }
   const { max } = tokens(t);
   let out = '';
   let i = 0;
@@ -534,7 +567,7 @@ export function transliterateWord(word: string, lang: Lang): string {
             out += t.anusvara; // mundina → ಮುಂದಿನ
           } else {
             if (prevCons !== null) out += t.virama;
-            out += consonantOut(tok, atWordStart);
+            out += (prevCons !== null && t.postVirama?.[tok]) || consonantOut(tok, atWordStart);
             prevCons = tok;
           }
           matched = true;

@@ -40,6 +40,8 @@ describe('transliteration', () => {
     ['sangam', 'சங்கம்'],
     ['vandhu', 'வந்து'],
     ['andha', 'அந்த'],
+    ['dheena', 'தீனா'],
+    ['srividhya', 'ஸ்ரீவித்யா'],
   ])('Tanglish %s → %s', (a, b) => expect(transliterate(a, 'ta')).toBe(b));
   test.each([
     ['amma', 'అమ్మ'],
@@ -59,6 +61,8 @@ describe('transliteration', () => {
     ['bangaara', 'ಬಂಗಾರ'],
     ['axi', 'ಅಕ್ಸಿ'],
     ['krishna', 'ಕೃಷ್ಣ'],
+    ['Ramu', 'ರಾಮು'],
+    ['manjula', 'ಮಂಜುಲ'],
   ])('Kanglish %s → %s', (a, b) => expect(transliterate(a, 'kn')).toBe(b));
   test.each([
     ['namaste', 'नमस्ते'],
@@ -75,6 +79,8 @@ describe('transliteration', () => {
     ['andar', 'अंदर'],
     ['tha', 'था'],
     ['gaya', 'गया'],
+    ['Taka', 'टाका'],
+    ['Dinesh', 'दिनेश'],
   ])('Hinglish %s → %s', (a, b) => expect(transliterate(a, 'hi')).toBe(b));
   test.each([
     ['namaskaar', 'ନମସ୍କାର'],
@@ -82,6 +88,12 @@ describe('transliteration', () => {
     ['baapaa', 'ବାପା'],
     ['odia', 'ଓଡ଼ିଆ'],
     ['rang', 'ରଙ୍ଗ'],
+    ['Daali', 'ଡାଲି'],
+    ['Dharma', 'ଧର୍ମ'],
+    ['vivaaha', 'ବିବାହ'],
+    ['bhaagya', 'ଭାଗ୍ୟ'],
+    ['sandhyaa', 'ସନ୍ଧ୍ୟା'],
+    ['Dinesh', 'ଦିନେଶ'],
   ])('Odianglish %s → %s', (a, b) => expect(transliterate(a, 'or')).toBe(b));
   test('Odia ng', () => expect(transliterate('rang', 'or')).toBe('ରଙ୍ଗ'));
   test('leaves existing Indic text, digits and punctuation alone', () => {
