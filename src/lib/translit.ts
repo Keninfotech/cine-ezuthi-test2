@@ -17,7 +17,13 @@ interface Table {
   initials?: Record<string, string>;
   virama: string;
   dropFinalVirama?: boolean;
+  /** n/m before a stop/sibilant becomes this sign (kn/te/hi) */
+  anusvara?: string;
+  /** word-final "a" after a consonant is long ā (Hinglish: tha, gaya) */
+  finalALong?: boolean;
 }
+
+const NASAL_BEFORE = /^[kgcjtdpbsf]/i;
 
 const ML: Table = {
   virama: '്',
@@ -68,10 +74,10 @@ const TA: Table = {
   },
   consonants: {
     k: 'க', g: 'க', kh: 'க', gh: 'க', c: 'க', q: 'க',
-    ng: 'ங', nk: 'ங்க',
-    ch: 'ச', s: 'ச', j: 'ஜ', nj: 'ஞ',
+    ng: 'ங்க', nk: 'ங்க',
+    ch: 'ச', s: 'ச', j: 'ஜ', nj: 'ஞ்ச', nch: 'ஞ்ச',
     t: 'ட', T: 'ட', d: 'ட', D: 'ட', tt: 'ட்ட', N: 'ண',
-    th: 'த', dh: 'த', n: 'ன', nn: 'ன்ன', nth: 'ந்த', nd: 'ந்த', ndr: 'ன்ற', nr: 'ன்ற',
+    th: 'த', dh: 'த', n: 'ன', nn: 'ன்ன', nth: 'ந்த', nd: 'ந்த', ndh: 'ந்த', ndr: 'ன்ற', nr: 'ன்ற',
     p: 'ப', b: 'ப', f: 'ஃப', ph: 'ஃப', bh: 'ப', m: 'ம',
     y: 'ய', r: 'ர', R: 'ற', rr: 'ற்ற', tr: 'ற்ற', l: 'ல', L: 'ள', zh: 'ழ',
     v: 'வ', w: 'வ', sh: 'ஷ', Sh: 'ஷ', S: 'ஸ', h: 'ஹ', x: 'க்ஸ', z: 'ஸ', ksh: 'க்ஷ',
@@ -82,6 +88,7 @@ const TA: Table = {
 
 const TE: Table = {
   virama: '్',
+  anusvara: 'ం',
   vowels: {
     a: ['అ', ''],
     aa: ['ఆ', 'ా'], A: ['ఆ', 'ా'],
@@ -95,21 +102,26 @@ const TE: Table = {
     o: ['ఒ', 'ొ'],
     O: ['ఓ', 'ో'], oa: ['ఓ', 'ో'],
     au: ['ఔ', 'ౌ'], ou: ['ఔ', 'ౌ'],
+    'R^': ['ఋ', 'ృ'],
   },
   consonants: {
-    k: 'క', kh: 'ఖ', g: 'గ', gh: 'ఘ', ng: 'ఙ', nk: 'ంక',
+    k: 'క', kh: 'ఖ', g: 'గ', gh: 'ఘ', ng: 'ంగ', nk: 'ంక',
     ch: 'చ', chh: 'ఛ', c: 'క', j: 'జ', jh: 'ఝ', nj: 'ఞ',
     T: 'ట', Th: 'ఠ', D: 'డ', Dh: 'ఢ', N: 'ణ',
-    t: 'ట', tt: 'ట్ట', th: 'త', d: 'ద', dh: 'ధ', n: 'న',
+    t: 'త', th: 'త', thh: 'థ', tt: 'త్త', TT: 'ట్ట',
+    d: 'ద', dh: 'ధ', dd: 'ద్ద', DD: 'డ్డ',
+    n: 'న', nn: 'న్న',
     p: 'ప', ph: 'ఫ', f: 'ఫ', b: 'బ', bh: 'భ', m: 'మ',
     y: 'య', r: 'ర', R: 'ఱ', l: 'ల', L: 'ళ', v: 'వ', w: 'వ',
     sh: 'శ', S: 'శ', Sh: 'ష', s: 'స', h: 'హ',
+    z: 'జ', q: 'క', x: 'క్స', ksh: 'క్ష', tr: 'త్ర', gy: 'జ్ఞ',
   },
-  finals: { m: 'ం', M: 'ం' },
+  finals: { m: 'ం' },
 };
 
 const KN: Table = {
   virama: '್',
+  anusvara: 'ಂ',
   vowels: {
     a: ['ಅ', ''],
     aa: ['ಆ', 'ಾ'], A: ['ಆ', 'ಾ'],
@@ -123,21 +135,27 @@ const KN: Table = {
     o: ['ಒ', 'ೊ'],
     O: ['ಓ', 'ೋ'], oa: ['ಓ', 'ೋ'],
     au: ['ಔ', 'ೌ'], ou: ['ಔ', 'ೌ'],
+    'R^': ['ಋ', 'ೃ'],
   },
   consonants: {
-    k: 'ಕ', kh: 'ಖ', g: 'ಗ', gh: 'ಘ', ng: 'ಙ', nk: 'ಂಕ',
+    k: 'ಕ', kh: 'ಖ', g: 'ಗ', gh: 'ಘ', ng: 'ಂಗ', nk: 'ಂಕ',
     ch: 'ಚ', chh: 'ಛ', c: 'ಕ', j: 'ಜ', jh: 'ಝ', nj: 'ಞ',
     T: 'ಟ', Th: 'ಠ', D: 'ಡ', Dh: 'ಢ', N: 'ಣ',
-    t: 'ಟ', tt: 'ಟ್ಟ', th: 'ತ', d: 'ದ', dh: 'ಧ', n: 'ನ',
+    t: 'ತ', th: 'ತ', thh: 'ಥ', tt: 'ತ್ತ', TT: 'ಟ್ಟ',
+    d: 'ದ', dh: 'ಧ', dd: 'ದ್ದ', DD: 'ಡ್ಡ',
+    n: 'ನ', nn: 'ನ್ನ',
     p: 'ಪ', ph: 'ಫ', f: 'ಫ', b: 'ಬ', bh: 'ಭ', m: 'ಮ',
     y: 'ಯ', r: 'ರ', R: 'ಱ', l: 'ಲ', L: 'ಳ', v: 'ವ', w: 'ವ',
     sh: 'ಶ', S: 'ಶ', Sh: 'ಷ', s: 'ಸ', h: 'ಹ',
+    z: 'ಜ', q: 'ಕ', x: 'ಕ್ಸ', ksh: 'ಕ್ಷ', tr: 'ತ್ರ', gy: 'ಜ್ಞ',
   },
-  finals: { m: 'ಂ', M: 'ಂ' },
+  finals: {},
 };
 
 const HI: Table = {
   virama: '्',
+  anusvara: 'ं',
+  finalALong: true,
   vowels: {
     a: ['अ', ''],
     aa: ['आ', 'ा'], A: ['आ', 'ा'],
@@ -151,19 +169,21 @@ const HI: Table = {
     o: ['ओ', 'ो'],
     O: ['ओ', 'ो'], oa: ['ओ', 'ो'],
     au: ['औ', 'ौ'], ou: ['औ', 'ौ'],
-    'R^': ['ऋ', 'ृ'], ri: ['ऋ', 'ृ'],
+    'R^': ['ऋ', 'ृ'],
   },
   consonants: {
-    k: 'क', kh: 'ख', g: 'ग', gh: 'घ', ng: 'ङ', nk: 'ंक',
+    k: 'क', kh: 'ख', g: 'ग', gh: 'घ', ng: 'ंग', nk: 'ंक',
     ch: 'च', chh: 'छ', c: 'क', j: 'ज', jh: 'झ', nj: 'ञ',
+    cch: 'च्छ', chch: 'च्छ',
     T: 'ट', Th: 'ठ', D: 'ड', Dh: 'ढ', N: 'ण',
-    t: 'त', tt: 'त्त', th: 'थ', d: 'द', dh: 'ध', n: 'न',
+    t: 'त', tt: 'त्त', TT: 'ट्ट', th: 'थ', d: 'द', dh: 'ध',
+    dd: 'द्द', DD: 'ड्ड', n: 'न', nn: 'न्न',
     p: 'प', ph: 'फ', f: 'फ़', b: 'ब', bh: 'भ', m: 'म',
     y: 'य', r: 'र', l: 'ल', v: 'व', w: 'व',
     sh: 'श', S: 'श', Sh: 'ष', s: 'स', h: 'ह',
-    z: 'ज़', q: 'क़', x: 'क्स', ksh: 'क्ष', gy: 'ज्ञ', tr: 'त्र', kya: 'क्या',
+    z: 'ज़', q: 'क़', x: 'क्स', ksh: 'क्ष', gy: 'ज्ञ', tr: 'त्र',
   },
-  finals: { m: 'ं', M: 'ं' },
+  finals: {},
   dropFinalVirama: true,
 };
 
@@ -182,20 +202,257 @@ const OR: Table = {
     o: ['ଓ', 'ୋ'],
     O: ['ଓ', 'ୋ'], oa: ['ଓ', 'ୋ'],
     au: ['ଔ', 'ୌ'], ou: ['ଔ', 'ୌ'],
-    'R^': ['ଋ', 'ୃ'], ri: ['ଋ', 'ୃ'],
+    'R^': ['ଋ', 'ୃ'],
   },
   consonants: {
-    k: 'କ', kh: 'ଖ', g: 'ଗ', gh: 'ଘ', ng: 'ଙ', nk: 'ଙ୍କ',
+    k: 'କ', kh: 'ଖ', g: 'ଗ', gh: 'ଘ', ng: 'ଙ୍ଗ', nk: 'ଙ୍କ',
     ch: 'ଚ', chh: 'ଛ', c: 'କ', j: 'ଜ', jh: 'ଝ', nj: 'ଞ',
+    cch: 'ଚ୍ଛ', chch: 'ଚ୍ଛ',
     T: 'ଟ', Th: 'ଠ', D: 'ଡ', Dh: 'ଢ', N: 'ଣ',
-    t: 'ତ', tt: 'ତ୍ତ', th: 'ଥ', d: 'ଦ', dh: 'ଧ', n: 'ନ',
+    t: 'ତ', tt: 'ତ୍ତ', TT: 'ଟ୍ଟ', th: 'ଥ', d: 'ଦ', dh: 'ଧ',
+    dd: 'ଦ୍ଦ', DD: 'ଡ୍ଡ', n: 'ନ', nn: 'ନ୍ନ',
     p: 'ପ', ph: 'ଫ', f: 'ଫ', b: 'ବ', bh: 'ଭ', m: 'ମ',
     y: 'ଯ', Y: 'ୟ', r: 'ର', l: 'ଲ', L: 'ଳ', v: 'ୱ', w: 'ୱ',
     sh: 'ଶ', S: 'ଶ', Sh: 'ଷ', s: 'ସ', h: 'ହ',
     z: 'ଜ', q: 'କ', x: 'କ୍ସ', ksh: 'କ୍ଷ', gy: 'ଜ୍ଞ', tr: 'ତ୍ର',
   },
-  finals: { m: 'ଂ', M: 'ଂ' },
+  finals: {},
   dropFinalVirama: true,
+};
+
+export const COMMON_WORDS: Partial<Record<Lang, Record<string, string>>> = {
+  kn: {
+    kannada: 'ಕನ್ನಡ',
+    karnatak: 'ಕರ್ನಾಟಕ',
+    karnataka: 'ಕರ್ನಾಟಕ',
+    bengaluru: 'ಬೆಂಗಳೂರು',
+    bangalore: 'ಬೆಂಗಳೂರು',
+    namaskara: 'ನಮಸ್ಕಾರ',
+    namaskaram: 'ನಮಸ್ಕಾರ',
+    hegiddira: 'ಹೇಗಿದ್ದೀರಾ',
+    hegiddeera: 'ಹೇಗಿದ್ದೀರಾ',
+    hegiddiya: 'ಹೇಗಿದ್ದೀಯ',
+    chennagi: 'ಚೆನ್ನಾಗಿ',
+    channagi: 'ಚೆನ್ನಾಗಿ',
+    oota: 'ಊಟ',
+    beku: 'ಬೇಕು',
+    beda: 'ಬೇಡ',
+    bidi: 'ಬಿಡಿ',
+    nodu: 'ನೋಡು',
+    nodi: 'ನೋಡಿ',
+    madu: 'ಮಾಡು',
+    madi: 'ಮಾಡಿ',
+    maadi: 'ಮಾಡಿ',
+    kodu: 'ಕೊಡು',
+    kodi: 'ಕೊಡಿ',
+    banni: 'ಬನ್ನಿ',
+    hogi: 'ಹೋಗಿ',
+    mattu: 'ಮತ್ತು',
+    gottu: 'ಗೊತ್ತು',
+    ivattu: 'ಇವತ್ತು',
+    naale: 'ನಾಳೆ',
+    yaru: 'ಯಾರು',
+    yaaru: 'ಯಾರು',
+    yenu: 'ಏನು',
+    yaake: 'ಯಾಕೆ',
+    ondu: 'ಒಂದು',
+    ondhu: 'ಒಂದು',
+    eradu: 'ಎರಡು',
+    mooru: 'ಮೂರು',
+    naalku: 'ನಾಲ್ಕು',
+    aidu: 'ಐದು',
+    aaru: 'ಆರು',
+    aar: 'ಆರು',
+    elu: 'ಏಳು',
+    entu: 'ಎಂಟು',
+    ombattu: 'ಒಂಬತ್ತು',
+    hattu: 'ಹತ್ತು',
+    mane: 'ಮನೆ',
+    dina: 'ದಿನ',
+    raatri: 'ರಾತ್ರಿ',
+    tumba: 'ತುಂಬಾ',
+    tindi: 'ತಿಂಡಿ',
+    tande: 'ತಂದೆ',
+    tangi: 'ತಂಗಿ',
+    anna: 'ಅಣ್ಣ',
+    akka: 'ಅಕ್ಕ',
+    guru: 'ಗುರು',
+    dhanyavada: 'ಧನ್ಯವಾದ',
+    dhanyavadagalu: 'ಧನ್ಯವಾದಗಳು',
+    krishna: 'ಕೃಷ್ಣ',
+  },
+  hi: {
+    kya: 'क्या',
+    kyaa: 'क्या',
+    mein: 'में',
+    krishna: 'कृष्ण',
+    hindi: 'हिन्दी',
+    hindustani: 'हिन्दुस्तानी',
+    hindustan: 'हिन्दुस्तान',
+    bharat: 'भारत',
+    main: 'मैं',
+    hain: 'हैं',
+    nahi: 'नहीं',
+    nahin: 'नहीं',
+    achha: 'अच्छा',
+    acha: 'अच्छा',
+    accha: 'अच्छा',
+    achcha: 'अच्छा',
+    kuch: 'कुछ',
+    kuchh: 'कुछ',
+    kyun: 'क्यों',
+    kyon: 'क्यों',
+    kaise: 'कैसे',
+    kaisa: 'कैसा',
+    kaisi: 'कैसी',
+    bahut: 'बहुत',
+    bhai: 'भाई',
+    behan: 'बहन',
+    maa: 'माँ',
+    dhanyawad: 'धन्यवाद',
+    dhanyavad: 'धन्यवाद',
+    namaste: 'नमस्ते',
+    namaskar: 'नमस्कार',
+    shukriya: 'शुक्रिया',
+    kripya: 'कृपया',
+    kripaya: 'कृपया',
+    zindagi: 'ज़िंदगी',
+    dost: 'दोस्त',
+    pyaar: 'प्यार',
+    pyar: 'प्यार',
+    hoga: 'होगा',
+    hogi: 'होगी',
+    honge: 'होंगे',
+    raha: 'रहा',
+    rahi: 'रही',
+    rahe: 'रहे',
+    karta: 'करता',
+    karti: 'करती',
+    karte: 'करते',
+    lekin: 'लेकिन',
+    magar: 'मगर',
+    hamesha: 'हमेशा',
+    samajh: 'समझ',
+    ghar: 'घर',
+    duniya: 'दुनिया',
+    khushi: 'ख़ुशी',
+    baat: 'बात',
+    shanti: 'शान्ति',
+    chahiye: 'चाहिए',
+    theek: 'ठीक',
+    thik: 'ठीक',
+    aap: 'आप',
+    hum: 'हम',
+    ham: 'हम',
+    tum: 'तुम',
+    yeh: 'यह',
+    woh: 'वह',
+    voh: 'वह',
+  },
+  te: {
+    telugu: 'తెలుగు',
+    andhra: 'ఆంధ్ర',
+    namaskaram: 'నమస్కారం',
+    namaskaraalu: 'నమస్కారాలు',
+    dhanyavadalu: 'ధన్యవాదాలు',
+    danyavadalu: 'ధన్యవాదాలు',
+    bagunnara: 'బాగున్నారా',
+    bavunnara: 'బాగున్నారా',
+    chala: 'చాలా',
+    enti: 'ఏంటి',
+    eppudu: 'ఎప్పుడు',
+    ekkada: 'ఎక్కడ',
+    enduku: 'ఎందుకు',
+    chustunna: 'చూస్తున్నా',
+    cheppu: 'చెప్పు',
+    avunu: 'అవును',
+    kaadu: 'కాదు',
+    kadu: 'కాదు',
+    tammudu: 'తమ్ముడు',
+    thammudu: 'తమ్ముడు',
+    taruvatha: 'తరువాత',
+    illu: 'ఇల్లు',
+    pagalu: 'పగలు',
+    ratri: 'రాత్రి',
+    sneham: 'స్నేహం',
+    amma: 'అమ్మ',
+    nanna: 'నాన్న',
+    anna: 'అన్న',
+    akka: 'అక్క',
+    krishna: 'కృష్ణ',
+  },
+  ta: {
+    tamil: 'தமிழ்',
+    tamizh: 'தமிழ்',
+    vanakkam: 'வணக்கம்',
+    nandri: 'நன்றி',
+    seri: 'சரி',
+    illai: 'இல்லை',
+    illa: 'இல்லை',
+    aama: 'ஆமா',
+    eppadi: 'எப்படி',
+    irukkeenga: 'இருக்கீங்க',
+    irukkinga: 'இருக்கீங்க',
+    nalla: 'நல்ல',
+    padam: 'படம்',
+    kaatru: 'காற்று',
+    amma: 'அம்மா',
+    appa: 'அப்பா',
+    thambi: 'தம்பி',
+    thangachi: 'தங்கச்சி',
+    anna: 'அண்ணா',
+    akka: 'அக்கா',
+    veedu: 'வீடு',
+    kaalai: 'காலை',
+    maalai: 'மாலை',
+    iravu: 'இரவு',
+    kadhal: 'காதல்',
+  },
+  or: {
+    odia: 'ଓଡ଼ିଆ',
+    oriya: 'ଓଡ଼ିଆ',
+    odisha: 'ଓଡ଼ିଶା',
+    orissa: 'ଓଡ଼ିଶା',
+    namaskar: 'ନମସ୍କାର',
+    namaskara: 'ନମସ୍କାର',
+    dhanyabad: 'ଧନ୍ୟବାଦ',
+    dhanyawad: 'ଧନ୍ୟବାଦ',
+    kemiti: 'କେମିତି',
+    bhala: 'ଭଲ',
+    ghara: 'ଘର',
+    ghar: 'ଘର',
+    bapa: 'ବାପା',
+    baapa: 'ବାପା',
+    maa: 'ମାଆ',
+    pani: 'ପାଣି',
+    khai: 'ଖାଇବା',
+    khaiba: 'ଖାଇବା',
+    aasa: 'ଆସ',
+    jiba: 'ଯିବା',
+    dina: 'ଦିନ',
+    rati: 'ରାତି',
+    sakala: 'ସକାଳ',
+    sandhya: 'ସନ୍ଧ୍ୟା',
+  },
+  ml: {
+    malayalam: 'മലയാളം',
+    keralam: 'കേരളം',
+    namaskaram: 'നമസ്കാരം',
+    nanni: 'നന്ദി',
+    sugham: 'സുഖം',
+    sukham: 'സുഖം',
+    evide: 'എവിടെ',
+    entha: 'എന്താ',
+    enth: 'എന്ത്',
+    aaru: 'ആര്',
+    chayakada: 'ചായക്കട',
+    veedu: 'വീട്',
+    mazhakkaalam: 'മഴക്കാലം',
+    njaan: 'ഞാൻ',
+    njan: 'ഞാൻ',
+    vannu: 'വന്നു',
+    poyi: 'പോയി',
+  },
 };
 
 const TABLES: Partial<Record<Lang, Table>> = { ml: ML, ta: TA, te: TE, kn: KN, hi: HI, or: OR };
@@ -210,6 +467,12 @@ function tokens(t: Table) {
 export function transliterateWord(word: string, lang: Lang): string {
   const t = TABLES[lang];
   if (!t || !/[a-zA-Z]/.test(word)) return word;
+
+  const lower = word.toLowerCase();
+  // dictionary: own properties only
+  const dict = COMMON_WORDS[lang];
+  if (dict && Object.prototype.hasOwnProperty.call(dict, lower)) return dict[lower];
+
   // Sentence-case ("Amma", "Ramu") is ordinary capitalisation, not a phonetic capital.
   if (/^[A-Z][a-z]+$/.test(word)) word = word[0].toLowerCase() + word.slice(1);
   const { max } = tokens(t);
@@ -243,6 +506,14 @@ export function transliterateWord(word: string, lang: Lang): string {
       atWordStart = true;
       continue;
     }
+    // explicit anusvara (capital M), e.g. saMskruta
+    if (ch === 'M' && t.anusvara) {
+      out += t.anusvara;
+      prevCons = null;
+      atWordStart = false;
+      i++;
+      continue;
+    }
     let matched = false;
     for (let len = Math.min(max, word.length - i); len > 0; len--) {
       const raw = word.substr(i, len);
@@ -251,13 +522,21 @@ export function transliterateWord(word: string, lang: Lang): string {
       for (const tok of cands) {
         if (t.vowels[tok]) {
           const [ind, sign] = t.vowels[tok];
-          out += prevCons !== null ? sign : ind;
+          const longA = tok === 'a' && t.finalALong && prevCons !== null && i + len === word.length;
+          out += prevCons !== null ? (longA ? t.vowels.aa[1] : sign) : ind;
           prevCons = null;
           matched = true;
         } else if (t.consonants[tok]) {
-          if (prevCons !== null) out += t.virama;
-          out += consonantOut(tok, atWordStart);
-          prevCons = tok;
+          if (
+            t.anusvara && prevCons === null && !atWordStart &&
+            (tok === 'n' || tok === 'm') && NASAL_BEFORE.test(word.slice(i + len))
+          ) {
+            out += t.anusvara; // mundina → ಮುಂದಿನ
+          } else {
+            if (prevCons !== null) out += t.virama;
+            out += consonantOut(tok, atWordStart);
+            prevCons = tok;
+          }
           matched = true;
         }
         if (matched) {

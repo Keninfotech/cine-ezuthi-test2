@@ -232,6 +232,17 @@ export function Field(p: Props) {
         }}
         onBlur={() => {
           setFocused(false);
+          if (ctx.translit && canTransliterate(ctx.lang)) {
+            const m = p.value.match(/[A-Za-z^]+$/);
+            if (m && !shouldSkip(m[0], p.value, p.translitSkip)) {
+              const conv = transliterateWord(m[0], ctx.lang);
+              if (conv !== m[0]) {
+                const s = p.value.length - m[0].length;
+                const v = p.value.slice(0, s) + conv;
+                p.onChange(v);
+              }
+            }
+          }
           setTimeout(() => setSugs([]), 150);
         }}
         onSelect={track}

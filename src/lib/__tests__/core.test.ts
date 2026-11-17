@@ -24,6 +24,7 @@ describe('transliteration', () => {
     ['njaan vannallO', 'ഞാൻ വന്നല്ലോ'],
     ['amma', 'അമ്മ'],
     ['kEraLam', 'കേരളം'],
+    ['malayalam', 'മലയാളം'],
     ['und', 'ഉണ്ട്'],
     ['avan', 'അവൻ'],
     ['ninte veettil', 'നിന്റെ വീട്ടിൽ'],
@@ -35,25 +36,54 @@ describe('transliteration', () => {
     ['naan', 'நான்'],
     ['thambi', 'தம்பி'],
     ['nalla padam', 'நல்ல படம்'],
+    ['tamil', 'தமிழ்'],
+    ['sangam', 'சங்கம்'],
+    ['vandhu', 'வந்து'],
+    ['andha', 'அந்த'],
   ])('Tanglish %s → %s', (a, b) => expect(transliterate(a, 'ta')).toBe(b));
   test.each([
     ['amma', 'అమ్మ'],
     ['nEnu', 'నేను'],
+    ['telugu', 'తెలుగు'],
+    ['manchi', 'మంచి'],
+    ['andi', 'అంది'],
   ])('Tenglish %s → %s', (a, b) => expect(transliterate(a, 'te')).toBe(b));
   test.each([
     ['amma', 'ಅಮ್ಮ'],
     ['naanu', 'ನಾನು'],
+    ['kannada', 'ಕನ್ನಡ'],
+    ['mattu', 'ಮತ್ತು'],
+    ['gottu', 'ಗೊತ್ತು'],
+    ['mari', 'ಮರಿ'],
+    ['mundina', 'ಮುಂದಿನ'],
+    ['bangaara', 'ಬಂಗಾರ'],
+    ['axi', 'ಅಕ್ಸಿ'],
+    ['krishna', 'ಕೃಷ್ಣ'],
   ])('Kanglish %s → %s', (a, b) => expect(transliterate(a, 'kn')).toBe(b));
   test.each([
     ['namaste', 'नमस्ते'],
     ['ghar', 'घर'],
     ['kya', 'क्या'],
+    ['hindi', 'हिन्दी'],
+    ['main', 'मैं'],
+    ['hain', 'हैं'],
+    ['achha', 'अच्छा'],
+    ['nahi', 'नहीं'],
+    ['hari', 'हरि'],
+    ['kaam', 'काम'],
+    ['rang', 'रंग'],
+    ['andar', 'अंदर'],
+    ['tha', 'था'],
+    ['gaya', 'गया'],
   ])('Hinglish %s → %s', (a, b) => expect(transliterate(a, 'hi')).toBe(b));
   test.each([
     ['namaskaar', 'ନମସ୍କାର'],
     ['ghar', 'ଘର'],
     ['baapaa', 'ବାପା'],
+    ['odia', 'ଓଡ଼ିଆ'],
+    ['rang', 'ରଙ୍ଗ'],
   ])('Odianglish %s → %s', (a, b) => expect(transliterate(a, 'or')).toBe(b));
+  test('Odia ng', () => expect(transliterate('rang', 'or')).toBe('ରଙ୍ଗ'));
   test('leaves existing Indic text, digits and punctuation alone', () => {
     expect(transliterate('രാമു: 2 chaaya!', 'ml')).toBe('രാമു: 2 ചായ!');
   });
