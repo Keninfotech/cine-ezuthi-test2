@@ -1,6 +1,8 @@
 import 'fake-indexeddb/auto';
-import { describe, expect, test } from 'vitest';
-import { transliterate } from '../translit';
+import { describe, expect, test, vi } from 'vitest';
+import { transliterate, transliterateWord, setUserDictionary, isDictionaryWord } from '../translit';
+import { suggestSpellings, setServerUrlForTest, clearXlitCache } from '../xlitServer';
+import { canApplySuggestion, applySuggestion } from '../fieldSuggestion';
 import {
   checkCharacterConsistency, cycleType, detectScript, eighths, findAll, nextType,
   pageCount, parseHeading, renameCharacter, replaceAll, breakdown, DEFAULT_CALIBRATION, visualWidth,
@@ -9,7 +11,10 @@ import {
 import { sampleScript } from '../sample';
 import { toFountain, breakdownCSV, toPlainText, titlePageHTML } from '../exporters';
 import { encryptJSON, decryptJSON, exportBackup, importBackup } from '../backup';
-import { saveScript, putMedia, listMedia, getScript, loadSettings, saveSettings, DEFAULT_SETTINGS } from '../db';
+import {
+  saveScript, putMedia, listMedia, getScript, loadSettings, saveSettings, DEFAULT_SETTINGS,
+  getUserWord, setUserWord, listUserWords, deleteUserWord,
+} from '../db';
 import { isScratchOut, applyScratch } from '../ink';
 import type { Stroke } from '../types';
 import { calculateCER, calculateWER, BENCHMARK_SAMPLES, runBenchmark } from '../benchmark';
@@ -422,6 +427,138 @@ describe('LANG_EXAMPLES multi-language dictionary', () => {
     const seeds = supportedLangs.map((l) => LANG_EXAMPLES[l].seedExample);
     const uniqueSeeds = new Set(seeds);
     expect(uniqueSeeds.size).toBe(supportedLangs.length);
+  });
+});
+
+describe('xlitServer (online spelling suggestions)', () => {
+  test('returns [] when server URL is unset or empty', async () => {
+    setServerUrlForTest('');
+    expect(await suggestSpellings('dheena', 'ta')).toEqual([]);
+    setServerUrlForTest(undefined);
+  });
+
+  test('returns [] when offline', async () => {
+    setServerUrlForTest('https://xlit.example.com');
+    const origOnLine = navigator.onLine;
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    expect(await suggestSpellings('dheena', 'ta')).toEqual([]);
+    Object.defineProperty(navigator, 'onLine', { value: origOnLine, configurable: true });
+    setServerUrlForTest(undefined);
+  });
+
+  test('returns [] on invalid input words (non-ascii, too long, unsupported lang)', async () => {
+    setServerUrlForTest('https://xlit.example.com');
+    expect(await suggestSpellings('word123', 'ta')).toEqual([]);
+    expect(await suggestSpellings('தீனா', 'ta')).toEqual([]);
+    expect(await suggestSpellings('a'.repeat(45), 'ta')).toEqual([]);
+    expect(await suggestSpellings('hello', 'en')).toEqual([]);
+    setServerUrlForTest(undefined);
+  });
+
+  test('calls fetch with query params and returns suggestions, caching repeated queries', async () => {
+    clearXlitCache();
+    setServerUrlForTest('https://xlit.example.com');
+    let fetchCalls = 0;
+    const mockFetch = vi.fn().mockImplementation(async (url: string) => {
+      fetchCalls++;
+      expect(url).toBe('https://xlit.example.com/suggest?lang=ta&word=dheena');
+      return {
+        ok: true,
+        json: async () => ['தீனா', 'தின'],
+      };
+    });
+    vi.stubGlobal('fetch', mockFetch);
+
+    const first = await suggestSpellings('dheena', 'ta');
+    expect(first).toEqual(['தீனா', 'தின']);
+    expect(fetchCalls).toBe(1);
+
+    // Cache hit: fetch should NOT be called again
+    const cached = await suggestSpellings('Dheena', 'ta');
+    expect(cached).toEqual(['தீனா', 'தின']);
+    expect(fetchCalls).toBe(1);
+
+    vi.unstubAllGlobals();
+    setServerUrlForTest(undefined);
+  });
+
+  test('returns [] on non-200 responses', async () => {
+    clearXlitCache();
+    setServerUrlForTest('https://xlit.example.com');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500 }));
+    expect(await suggestSpellings('servererror', 'ta')).toEqual([]);
+    vi.unstubAllGlobals();
+    setServerUrlForTest(undefined);
+  });
+
+  test('returns [] on fetch abort or timeout without throwing', async () => {
+    clearXlitCache();
+    setServerUrlForTest('https://xlit.example.com');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockRejectedValue(new DOMException('The operation was aborted.', 'AbortError'))
+    );
+    expect(await suggestSpellings('abortedword', 'ta')).toEqual([]);
+    vi.unstubAllGlobals();
+    setServerUrlForTest(undefined);
+  });
+});
+
+describe('personal dictionary (IndexedDB)', () => {
+  test('setUserWord, getUserWord, listUserWords, and deleteUserWord persist through fake-indexeddb', async () => {
+    await setUserWord('ta', 'kamal', 'கமல்');
+    expect(await getUserWord('ta', 'kamal')).toBe('கமல்');
+    expect(await getUserWord('ta', 'KAMAL')).toBe('கமல்');
+
+    const list = await listUserWords('ta');
+    expect(list.some((entry) => entry.word === 'kamal' && entry.native === 'கமல்')).toBe(true);
+
+    await deleteUserWord('ta', 'kamal');
+    expect(await getUserWord('ta', 'kamal')).toBeUndefined();
+    const listAfter = await listUserWords('ta');
+    expect(listAfter.some((entry) => entry.word === 'kamal')).toBe(false);
+  });
+});
+
+describe('translit hook with user dictionary', () => {
+  test('user dictionary entry wins over COMMON_WORDS and rules; with none set, behavior is unchanged', () => {
+    // Normal COMMON_WORDS behavior
+    expect(transliterateWord('amma', 'ta')).toBe('அம்மா');
+
+    // Override with user dictionary
+    setUserDictionary('ta', new Map([['amma', 'அம்மா_custom']]));
+    expect(isDictionaryWord('amma', 'ta')).toBe(true);
+    expect(transliterateWord('amma', 'ta')).toBe('அம்மா_custom');
+
+    // Word not in COMMON_WORDS
+    setUserDictionary('ta', new Map([['customhero', 'கஸ்டம்']]));
+    expect(transliterateWord('customhero', 'ta')).toBe('கஸ்டம்');
+
+    // Reset user dictionary -> original behavior restored
+    setUserDictionary('ta', null);
+    expect(transliterateWord('amma', 'ta')).toBe('அம்மா');
+  });
+});
+
+describe('Field suggestion replacement logic', () => {
+  test('canApplySuggestion checks boundaries and slice match', () => {
+    const text = 'hello தீன world';
+    expect(canApplySuggestion(text, 6, 'தீன')).toBe(true);
+    expect(canApplySuggestion(text, 6, 'wrong')).toBe(false);
+    expect(canApplySuggestion(text, -1, 'தீன')).toBe(false);
+    expect(canApplySuggestion(text, 100, 'தீன')).toBe(false);
+  });
+
+  test('applySuggestion replaces word and adjusts caret offset correctly', () => {
+    const text = 'hello தீன world';
+    // 'தீன' is 2 characters, 'தீனா' is 3 characters (+1 length diff)
+    const res = applySuggestion(text, 6, 'தீன', 'தீனா', 9);
+    expect(res).not.toBeNull();
+    expect(res?.newText).toBe('hello தீனா world');
+    expect(res?.newCaret).toBe(10);
+
+    // Invalid position or text returns null
+    expect(applySuggestion(text, 6, 'mismatch', 'தீனா', 9)).toBeNull();
   });
 });
 

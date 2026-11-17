@@ -1504,6 +1504,110 @@ button.big {
   color: var(--ink);
 }
 
+/* Online transliteration suggestion chip */
+.xlit-chip {
+  position: absolute;
+  z-index: 32;
+  left: 0;
+  top: 100%;
+  margin: 3px 0 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 6px;
+  background: #FFFFFF;
+  border: 1px solid #D6CEBC;
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  font-family: var(--script);
+  font-size: 13px;
+  line-height: 1.2;
+}
+
+.xlit-chip-label {
+  font-family: var(--ui);
+  font-size: 11px;
+  opacity: 0.8;
+  user-select: none;
+}
+
+.xlit-chip-btn {
+  background: #F4EFE4;
+  border: 1px solid #DCD4C3;
+  color: #1A1917;
+  border-radius: 4px;
+  padding: 2px 7px;
+  font-size: 13px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background 0.1s ease, border-color 0.1s ease;
+}
+
+.xlit-chip-btn:hover {
+  background: #EBDCC2;
+  border-color: #C9B48E;
+}
+
+.xlit-chip-btn .xlit-key-hint {
+  font-family: var(--ui);
+  font-size: 9px;
+  color: #7A705B;
+  background: rgba(0, 0, 0, 0.05);
+  padding: 1px 3px;
+  border-radius: 3px;
+}
+
+.xlit-chip-close {
+  background: none;
+  border: none;
+  color: #A09886;
+  font-size: 14px;
+  line-height: 1;
+  padding: 2px 4px;
+  cursor: pointer;
+  border-radius: 3px;
+}
+
+.xlit-chip-close:hover {
+  color: #1A1917;
+  background: rgba(0, 0, 0, 0.06);
+}
+
+[data-theme="dark"] .xlit-chip {
+  background: #1C1D29;
+  border-color: #35384E;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  color: #F1F0EC;
+}
+
+[data-theme="dark"] .xlit-chip-btn {
+  background: #25283A;
+  border-color: #3E435F;
+  color: #E5E4DE;
+}
+
+[data-theme="dark"] .xlit-chip-btn:hover {
+  background: #32374E;
+  border-color: #555B80;
+  color: #FFFFFF;
+}
+
+[data-theme="dark"] .xlit-chip-btn .xlit-key-hint {
+  color: #989BB0;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="dark"] .xlit-chip-close {
+  color: #8C8FA6;
+}
+
+[data-theme="dark"] .xlit-chip-close:hover {
+  color: #F1F0EC;
+  background: rgba(255, 255, 255, 0.08);
+}
+
 .add-scene {
   font-family: var(--ui);
   font-size: 11px;

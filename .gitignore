@@ -5,3 +5,7 @@ playwright-report
 e2e/screenshots
 *.tsbuildinfo
 *.zip
+__pycache__
+.env
+.env.local
+.env.*.local

@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { Script, Settings, Version } from '../lib/types';
-import { LANG_LABEL, REVISION_DRAFTS } from '../lib/types';
+import type { Lang, Script, Settings, Version } from '../lib/types';
+import { LANG_LABEL, LANG_NATIVE, REVISION_DRAFTS } from '../lib/types';
 import { Modal } from '../ui/Modal';
 import { useEditor } from './context';
 import {
   checkCharacterConsistency, cueName, findAll, renameCharacter, replaceAll, wordCount, DEFAULT_CALIBRATION,
 } from '../lib/screenplay';
-import { deleteVersion, listVersions, saveVersion, storageEstimate, requestPersistence } from '../lib/db';
+import { deleteUserWord, deleteVersion, listUserWords, listVersions, saveVersion, setUserWord, storageEstimate, requestPersistence } from '../lib/db';
 import { breakdownCSV, docBlob, download, printPDF, safeName, shareToWhatsApp, toFountain } from '../lib/exporters';
 import { exportBackup } from '../lib/backup';
 import { LANG_EXAMPLES } from '../lib/langExamples';
@@ -505,6 +505,62 @@ export function SettingsDialog({
 }) {
   const [est, setEst] = useState<{ usage: number; quota: number } | null>(null);
   const [persisted, setPersisted] = useState<boolean | null>(null);
+  const [dictLang, setDictLang] = useState<Lang>('ml');
+  const [userWords, setUserWords] = useState<{ word: string; native: string }[]>([]);
+  const [newLatin, setNewLatin] = useState('');
+  const [newNative, setNewNative] = useState('');
+  const [serverStatus, setServerStatus] = useState<'idle' | 'starting' | 'connected' | 'disconnected'>('idle');
+
+  const pingServer = async () => {
+    try {
+      const res = await fetch('http://127.0.0.1:8000/status', { signal: AbortSignal.timeout(1500) });
+      if (res.ok) {
+        setServerStatus('connected');
+        return true;
+      }
+    } catch {}
+    setServerStatus('disconnected');
+    return false;
+  };
+
+  useEffect(() => {
+    let ignore = false;
+    if (settings.onlineSuggestions) {
+      fetch('http://127.0.0.1:8000/status', { signal: AbortSignal.timeout(1500) })
+        .then((r) => {
+          if (!ignore) setServerStatus(r.ok ? 'connected' : 'disconnected');
+        })
+        .catch(() => {
+          if (!ignore) setServerStatus('disconnected');
+        });
+    }
+    return () => {
+      ignore = true;
+    };
+  }, [settings.onlineSuggestions]);
+
+  const refreshUserWords = (l: Lang) => {
+    listUserWords(l).then(setUserWords);
+  };
+
+  useEffect(() => {
+    refreshUserWords(dictLang);
+  }, [dictLang]);
+
+  const handleDeleteWord = async (word: string) => {
+    await deleteUserWord(dictLang, word);
+    refreshUserWords(dictLang);
+  };
+
+  const handleAddWord = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newLatin.trim() || !newNative.trim()) return;
+    await setUserWord(dictLang, newLatin.trim(), newNative.trim());
+    setNewLatin('');
+    setNewNative('');
+    refreshUserWords(dictLang);
+  };
+
   useEffect(() => {
     storageEstimate().then(setEst);
     navigator.storage?.persisted?.().then(setPersisted);
@@ -560,6 +616,125 @@ export function SettingsDialog({
           <input type="checkbox" checked={settings.transliterate} onChange={(e) => onChange({ ...settings, transliterate: e.target.checked })} />
           <span><b>Manglish / Tanglish typing</b><br /><span className="muted small">Type “njaan vannu” → ഞാൻ വന്നു, “nandri” → நன்றி. Press Backspace straight after a word to keep in English.</span></span>
         </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={settings.onlineSuggestions ?? false}
+            onChange={async (e) => {
+              const checked = e.target.checked;
+              onChange({ ...settings, onlineSuggestions: checked });
+              if (checked) {
+                setServerStatus('starting');
+                try {
+                  await fetch('/api/start-xlit-server', { method: 'POST' });
+                } catch {}
+                setTimeout(pingServer, 800);
+              } else {
+                setServerStatus('idle');
+              }
+            }}
+          />
+          <span>
+            <b>Online spelling suggestions</b>
+            {settings.onlineSuggestions && (
+              <span style={{ marginLeft: 8, fontSize: 11, fontWeight: 'normal' }}>
+                {serverStatus === 'connected' && <span style={{ color: '#4ade80' }}>● Connected to server (http://localhost:8000)</span>}
+                {serverStatus === 'starting' && <span style={{ color: '#fbbf24' }}>◌ Starting server...</span>}
+                {serverStatus === 'disconnected' && <span style={{ color: '#f87171' }}>○ Reconnecting...</span>}
+              </span>
+            )}
+            <br />
+            <span className="muted small">
+              Suggest better spellings for names and words. Auto-starts and connects to the local Python server.
+            </span>
+          </span>
+        </label>
+
+        <h4>Personal Dictionary</h4>
+        <p className="muted small">
+          Accepted spelling corrections are saved here so they apply instantly and offline when typing.
+        </p>
+        <div className="row" style={{ marginTop: 4, marginBottom: 8 }}>
+          <span className="small muted">Language:</span>
+          <select
+            className="input"
+            style={{ width: 'auto', minWidth: 150 }}
+            value={dictLang}
+            onChange={(e) => setDictLang(e.target.value as Lang)}
+          >
+            {(['ml', 'ta', 'te', 'kn', 'hi', 'or'] as Lang[]).map((l) => (
+              <option key={l} value={l}>
+                {LANG_LABEL[l]} ({LANG_NATIVE[l]})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {userWords.length === 0 ? (
+          <p className="muted small" style={{ fontStyle: 'italic', marginBottom: 8 }}>
+            No personal dictionary entries for {LANG_LABEL[dictLang]} yet.
+          </p>
+        ) : (
+          <div
+            className="personal-dict-list"
+            style={{
+              maxHeight: 160,
+              overflowY: 'auto',
+              border: '1px solid var(--line)',
+              borderRadius: 6,
+              padding: '6px 10px',
+              marginBottom: 8,
+            }}
+          >
+            {userWords.map((item) => (
+              <div
+                key={item.word}
+                className="row"
+                style={{
+                  justifyContent: 'space-between',
+                  padding: '4px 0',
+                  borderBottom: '1px solid var(--line-subtle)',
+                }}
+              >
+                <span>
+                  <code>{item.word}</code> → <b>{item.native}</b>
+                </span>
+                <button
+                  type="button"
+                  className="link danger small"
+                  onClick={() => handleDeleteWord(item.word)}
+                  aria-label={`Delete ${item.word}`}
+                >
+                  Delete
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <form onSubmit={handleAddWord} className="row" style={{ gap: 6, marginBottom: 12 }}>
+          <input
+            className="input"
+            style={{ flex: 1 }}
+            placeholder="latin (e.g. dheena)"
+            value={newLatin}
+            onChange={(e) => setNewLatin(e.target.value)}
+          />
+          <input
+            className="input"
+            style={{ flex: 1 }}
+            placeholder="native (e.g. தீனா)"
+            value={newNative}
+            onChange={(e) => setNewNative(e.target.value)}
+          />
+          <button
+            type="submit"
+            className="small"
+            disabled={!newLatin.trim() || !newNative.trim()}
+          >
+            Add
+          </button>
+        </form>
 
         <h4>Appearance</h4>
         <label className="check">

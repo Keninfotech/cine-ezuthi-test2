@@ -1,16 +1,25 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { MediaItem, Script, Settings, Version } from './types';
+import type { Lang, MediaItem, Script, Settings, Version } from './types';
 import { uid } from './types';
 import { DEFAULT_CALIBRATION } from './screenplay';
+import { setUserDictionary } from './translit';
+
+export interface UserWordEntry {
+  id: string; // `${lang}:${word.toLowerCase()}`
+  lang: Lang;
+  word: string; // lowercase
+  native: string;
+}
 
 interface CineDB extends DBSchema {
   scripts: { key: string; value: Script };
   versions: { key: string; value: Version; indexes: { byScript: string } };
   media: { key: string; value: MediaItem; indexes: { byScript: string } };
+  userWords: { key: string; value: UserWordEntry; indexes: { byLang: string } };
   kv: { key: string; value: unknown };
 }
 
-type StoreName = 'scripts' | 'versions' | 'media' | 'kv';
+type StoreName = 'scripts' | 'versions' | 'media' | 'kv' | 'userWords';
 
 /** The subset of IndexedDB the app uses — lets us fall back to memory where storage is blocked. */
 interface Store {
@@ -18,17 +27,26 @@ interface Store {
   getAll(store: StoreName): Promise<any[]>; // eslint-disable-line @typescript-eslint/no-explicit-any
   put(store: StoreName, value: unknown, key?: string): Promise<unknown>;
   delete(store: StoreName, key: string): Promise<void>;
-  getAllFromIndex(store: 'versions' | 'media', index: 'byScript', value: string): Promise<any[]>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  getAllFromIndex(store: 'versions' | 'media' | 'userWords', index: 'byScript' | 'byLang', value: string): Promise<any[]>; // eslint-disable-line @typescript-eslint/no-explicit-any
 }
 
 function memoryStore(): Store {
-  const m: Record<StoreName, Map<string, unknown>> = { scripts: new Map(), versions: new Map(), media: new Map(), kv: new Map() };
+  const m: Record<StoreName, Map<string, unknown>> = {
+    scripts: new Map(),
+    versions: new Map(),
+    media: new Map(),
+    kv: new Map(),
+    userWords: new Map(),
+  };
   return {
     async get(s, k) { return m[s].get(k); },
     async getAll(s) { return [...m[s].values()]; },
     async put(s, v, k) { m[s].set(k ?? (v as { id: string }).id, v); return k; },
     async delete(s, k) { m[s].delete(k); },
-    async getAllFromIndex(s, _i, val) { return [...m[s].values()].filter((v) => (v as { scriptId: string }).scriptId === val); },
+    async getAllFromIndex(s, _i, val) {
+      if (s === 'userWords') return [...m.userWords.values()].filter((v) => (v as UserWordEntry).lang === val);
+      return [...m[s].values()].filter((v) => (v as { scriptId: string }).scriptId === val);
+    },
   };
 }
 
@@ -38,12 +56,19 @@ export let persistent = true;
 
 export function db(): Promise<Store> {
   if (!dbp) {
-    const real = openDB<CineDB>('cine-ezhuthu', 1, {
-      upgrade(d) {
-        d.createObjectStore('scripts', { keyPath: 'id' });
-        d.createObjectStore('versions', { keyPath: 'id' }).createIndex('byScript', 'scriptId');
-        d.createObjectStore('media', { keyPath: 'id' }).createIndex('byScript', 'scriptId');
-        d.createObjectStore('kv');
+    const real = openDB<CineDB>('cine-ezhuthu', 2, {
+      upgrade(d, oldVersion) {
+        if (oldVersion < 1) {
+          d.createObjectStore('scripts', { keyPath: 'id' });
+          d.createObjectStore('versions', { keyPath: 'id' }).createIndex('byScript', 'scriptId');
+          d.createObjectStore('media', { keyPath: 'id' }).createIndex('byScript', 'scriptId');
+          d.createObjectStore('kv');
+        }
+        if (oldVersion < 2) {
+          if (!d.objectStoreNames.contains('userWords')) {
+            d.createObjectStore('userWords', { keyPath: 'id' }).createIndex('byLang', 'lang');
+          }
+        }
       },
     }) as Promise<IDBPDatabase<CineDB>> as unknown as Promise<Store>;
     const timeout = new Promise<never>((_, rej) => setTimeout(() => rej(new Error('IndexedDB timeout')), 4000));
@@ -122,6 +147,7 @@ export async function listMedia(scriptId: string) {
 export const DEFAULT_SETTINGS: Settings = {
   onlineRecognition: 'ask',
   transliterate: true,
+  onlineSuggestions: false,
   autoCommitMs: 900,
   penOnly: false,
   calibration: DEFAULT_CALIBRATION,
@@ -169,4 +195,89 @@ export async function requestPersistence() {
   } catch {
     return false;
   }
+}
+
+// ---------- personal dictionary ----------
+
+export const userWordsCache = new Map<Lang, Map<string, string>>();
+
+/** Load all user dictionary entries from IndexedDB into memory and register them with translit. */
+export async function initUserWords(): Promise<void> {
+  try {
+    const d = await db();
+    const all = (await d.getAll('userWords')) as UserWordEntry[];
+    userWordsCache.clear();
+    for (const entry of all) {
+      let map = userWordsCache.get(entry.lang);
+      if (!map) {
+        map = new Map();
+        userWordsCache.set(entry.lang, map);
+      }
+      map.set(entry.word.toLowerCase(), entry.native);
+    }
+    for (const [lang, map] of userWordsCache.entries()) {
+      setUserDictionary(lang, map);
+    }
+  } catch {
+    // storage unavailable or blocked
+  }
+}
+
+/** Get a personal dictionary entry for a language. */
+export async function getUserWord(lang: Lang, word: string): Promise<string | undefined> {
+  const lower = word.toLowerCase();
+  const cached = userWordsCache.get(lang)?.get(lower);
+  if (cached !== undefined) return cached;
+  const d = await db();
+  const entry = (await d.get('userWords', `${lang}:${lower}`)) as UserWordEntry | undefined;
+  if (entry) {
+    let map = userWordsCache.get(lang);
+    if (!map) {
+      map = new Map();
+      userWordsCache.set(lang, map);
+    }
+    map.set(lower, entry.native);
+    setUserDictionary(lang, map);
+    return entry.native;
+  }
+  return undefined;
+}
+
+/** Set or update a personal dictionary entry in IndexedDB and memory. */
+export async function setUserWord(lang: Lang, word: string, native: string): Promise<void> {
+  const lower = word.toLowerCase();
+  const entry: UserWordEntry = {
+    id: `${lang}:${lower}`,
+    lang,
+    word: lower,
+    native,
+  };
+  const d = await db();
+  await d.put('userWords', entry);
+  let map = userWordsCache.get(lang);
+  if (!map) {
+    map = new Map();
+    userWordsCache.set(lang, map);
+  }
+  map.set(lower, native);
+  setUserDictionary(lang, map);
+}
+
+/** Delete a personal dictionary entry from IndexedDB and memory. */
+export async function deleteUserWord(lang: Lang, word: string): Promise<void> {
+  const lower = word.toLowerCase();
+  const d = await db();
+  await d.delete('userWords', `${lang}:${lower}`);
+  const map = userWordsCache.get(lang);
+  if (map) {
+    map.delete(lower);
+    setUserDictionary(lang, map);
+  }
+}
+
+/** List all personal dictionary entries for a language. */
+export async function listUserWords(lang: Lang): Promise<{ word: string; native: string }[]> {
+  const d = await db();
+  const all = (await d.getAllFromIndex('userWords', 'byLang', lang)) as UserWordEntry[];
+  return all.map((e) => ({ word: e.word, native: e.native })).sort((a, b) => a.word.localeCompare(b.word));
 }

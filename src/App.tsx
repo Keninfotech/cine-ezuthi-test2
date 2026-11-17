@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Script, Settings } from './lib/types';
-import { getScript, loadSettings, saveScript, saveSettings, requestPersistence } from './lib/db';
+import { getScript, loadSettings, saveScript, saveSettings, requestPersistence, initUserWords } from './lib/db';
 import { Library, Welcome } from './Library';
 import { Editor } from './editor/Editor';
 import { SettingsDialog } from './editor/Dialogs';
@@ -33,6 +33,7 @@ export default function App() {
     } catch {}
 
     loadSettings().then(setSettings);
+    initUserWords().catch(() => null);
     // Request persistent storage on launch so Safari doesn't evict IndexedDB
     requestPersistence().catch(() => null);
 

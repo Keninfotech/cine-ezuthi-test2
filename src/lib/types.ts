@@ -169,6 +169,7 @@ export interface MediaItem {
 export interface Settings {
   onlineRecognition: 'ask' | 'on' | 'off';
   transliterate: boolean;
+  onlineSuggestions?: boolean;
   autoCommitMs: number;
   penOnly: boolean;
   /** width factor per script used for page-count calibration */

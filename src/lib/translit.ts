@@ -488,6 +488,36 @@ export const COMMON_WORDS: Partial<Record<Lang, Record<string, string>>> = {
 
 const TABLES: Partial<Record<Lang, Table>> = { ml: ML, ta: TA, te: TE, kn: KN, hi: HI, or: OR };
 
+let USER_WORDS: Partial<Record<Lang, Map<string, string> | Record<string, string>>> = {};
+
+/** Set or remove the in-memory personal dictionary for a language. */
+export function setUserDictionary(
+  lang: Lang,
+  dict: Map<string, string> | Record<string, string> | null | undefined
+): void {
+  if (!dict) {
+    delete USER_WORDS[lang];
+  } else {
+    USER_WORDS[lang] = dict;
+  }
+}
+
+/** Check if a latin word exists in the personal dictionary or COMMON_WORDS. */
+export function isDictionaryWord(word: string, lang: Lang): boolean {
+  const lower = word.toLowerCase();
+  const udict = USER_WORDS[lang];
+  if (udict) {
+    if (udict instanceof Map) {
+      if (udict.has(lower)) return true;
+    } else if (Object.prototype.hasOwnProperty.call(udict, lower)) {
+      return true;
+    }
+  }
+  const dict = COMMON_WORDS[lang];
+  if (dict && Object.prototype.hasOwnProperty.call(dict, lower)) return true;
+  return false;
+}
+
 function tokens(t: Table) {
   const all = [...Object.keys(t.vowels), ...Object.keys(t.consonants)];
   const max = Math.max(...all.map((k) => k.length));
@@ -500,6 +530,17 @@ export function transliterateWord(word: string, lang: Lang): string {
   if (!t || !/[a-zA-Z]/.test(word)) return word;
 
   const lower = word.toLowerCase();
+
+  // personal dictionary: own properties / Map.has only (checked first)
+  const udict = USER_WORDS[lang];
+  if (udict) {
+    if (udict instanceof Map) {
+      if (udict.has(lower)) return udict.get(lower)!;
+    } else if (Object.prototype.hasOwnProperty.call(udict, lower)) {
+      return udict[lower];
+    }
+  }
+
   // dictionary: own properties only
   const dict = COMMON_WORDS[lang];
   if (dict && Object.prototype.hasOwnProperty.call(dict, lower)) return dict[lower];

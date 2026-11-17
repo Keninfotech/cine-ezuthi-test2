@@ -1,9 +1,21 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useEditor } from './context';
-import { transliterateWord, canTransliterate } from '../lib/translit';
+import { transliterateWord, canTransliterate, isDictionaryWord } from '../lib/translit';
 import { detectScript } from '../lib/screenplay';
+import { suggestSpellings, isXlitConfigured } from '../lib/xlitServer';
+import { setUserWord } from '../lib/db';
+import { canApplySuggestion, applySuggestion } from '../lib/fieldSuggestion';
 
 const BOUNDARY = /[\s.,!?;:)\]"'\-—]/;
+
+interface ChipState {
+  orig: string;
+  conv: string;
+  start: number;
+  boundary: string;
+  caret: number;
+  candidates: string[];
+}
 
 interface Props {
   id: string;
@@ -42,6 +54,9 @@ export function Field(p: Props) {
   const [sugs, setSugs] = useState<string[]>([]);
   const [sel, setSel] = useState(0);
   const [focused, setFocused] = useState(false);
+  const [chip, setChip] = useState<ChipState | null>(null);
+  const reqCounter = useRef(0);
+  const activeConvRef = useRef<{ id: string; orig: string; conv: string; start: number; boundary: string; caret: number; reqId: number } | null>(null);
   /** caret to restore right after React writes a changed value (before the next keystroke) */
   const pendingCaret = useRef<number | null>(null);
 
@@ -116,7 +131,94 @@ export function Field(p: Props) {
     return true;
   };
 
+  const triggerOnlineSuggestion = (
+    latinWord: string,
+    conv: string,
+    start: number,
+    boundary: string,
+    caret: number
+  ) => {
+    if (!ctx.settings?.onlineSuggestions) return;
+    if (!isXlitConfigured()) return;
+    if (!ctx.translit || !canTransliterate(ctx.lang) || ctx.lang === 'en') return;
+    if (isDictionaryWord(latinWord, ctx.lang)) return;
+
+    const reqId = ++reqCounter.current;
+    activeConvRef.current = { id: p.id, orig: latinWord, conv, start, boundary, caret, reqId };
+
+    suggestSpellings(latinWord, ctx.lang).then((results) => {
+      if (!activeConvRef.current || activeConvRef.current.reqId !== reqId) return;
+      if (document.activeElement !== el.current) return;
+      if (!results || results.length === 0 || results[0] === conv) {
+        setChip(null);
+        return;
+      }
+      const currentVal = el.current ? el.current.value : p.value;
+      if (!canApplySuggestion(currentVal, start, conv)) {
+        setChip(null);
+        return;
+      }
+      if (el.current && el.current.selectionStart !== caret) {
+        setChip(null);
+        return;
+      }
+      if (!lastConversion || lastConversion.id !== p.id || lastConversion.original !== latinWord) {
+        setChip(null);
+        return;
+      }
+
+      const candidates = [
+        results[0],
+        ...results.slice(1).filter((c) => c !== conv && c !== results[0]),
+      ].slice(0, 3);
+
+      setChip({
+        orig: latinWord,
+        conv,
+        start,
+        boundary,
+        caret,
+        candidates,
+      });
+    }).catch(() => {});
+  };
+
+  const acceptSuggestion = (cand: string) => {
+    if (!chip) return;
+    const currentVal = el.current ? el.current.value : p.value;
+    const res = applySuggestion(currentVal, chip.start, chip.conv, cand, chip.caret);
+    if (!res) {
+      setChip(null);
+      activeConvRef.current = null;
+      return;
+    }
+
+    setUserWord(ctx.lang, chip.orig, cand).catch(() => {});
+
+    p.onChange(res.newText);
+    pendingCaret.current = res.newCaret;
+    if (el.current) {
+      el.current.value = res.newText;
+      el.current.setSelectionRange(res.newCaret, res.newCaret);
+    }
+
+    lastConversion = {
+      id: p.id,
+      at: res.newCaret,
+      original: chip.orig,
+      converted: cand + chip.boundary,
+    };
+
+    setChip(null);
+    activeConvRef.current = null;
+    requestAnimationFrame(track);
+  };
+
   const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    if (chip) {
+      setChip(null);
+      activeConvRef.current = null;
+    }
     let v = e.target.value;
     let caret = e.target.selectionStart;
     const lang = ctx.lang;
@@ -134,6 +236,7 @@ export function Field(p: Props) {
             caret = s + conv.length + 1;
             lastConversion = { id: p.id, at: caret, original: m[0], converted: conv + typed };
             pendingCaret.current = caret;
+            triggerOnlineSuggestion(m[0], conv, s, typed, caret);
           }
         }
       }
@@ -145,6 +248,35 @@ export function Field(p: Props) {
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     const t = el.current!;
+    if (chip) {
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        if (e.key === '1' || e.code === 'Digit1') {
+          e.preventDefault();
+          acceptSuggestion(chip.candidates[0]);
+          return;
+        }
+        if ((e.key === '2' || e.code === 'Digit2') && chip.candidates[1]) {
+          e.preventDefault();
+          acceptSuggestion(chip.candidates[1]);
+          return;
+        }
+        if ((e.key === '3' || e.code === 'Digit3') && chip.candidates[2]) {
+          e.preventDefault();
+          acceptSuggestion(chip.candidates[2]);
+          return;
+        }
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setChip(null);
+        activeConvRef.current = null;
+        return;
+      }
+      if (e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End' || e.key === 'PageUp' || e.key === 'PageDown') {
+        setChip(null);
+        activeConvRef.current = null;
+      }
+    }
     if (sugs.length && focused) {
       if (e.key === 'ArrowDown') {
         e.preventDefault();
@@ -179,6 +311,8 @@ export function Field(p: Props) {
         keptEnglish = { id: p.id, at: s + lc.original.length };
         p.onChange(v);
         lastConversion = null;
+        setChip(null);
+        activeConvRef.current = null;
         return;
       }
     }
@@ -198,6 +332,8 @@ export function Field(p: Props) {
           t.value = v;
           t.setSelectionRange(s + conv.length, s + conv.length);
           p.onChange(v);
+          lastConversion = { id: p.id, at: s + conv.length, original: m[0], converted: conv };
+          triggerOnlineSuggestion(m[0], conv, s, '', s + conv.length);
         }
       }
     }
@@ -240,18 +376,74 @@ export function Field(p: Props) {
                 const s = p.value.length - m[0].length;
                 const v = p.value.slice(0, s) + conv;
                 p.onChange(v);
+                lastConversion = { id: p.id, at: s + conv.length, original: m[0], converted: conv };
+                triggerOnlineSuggestion(m[0], conv, s, '', s + conv.length);
               }
             }
           }
           setTimeout(() => setSugs([]), 150);
+          setTimeout(() => {
+            setChip(null);
+            activeConvRef.current = null;
+          }, 150);
         }}
-        onSelect={track}
-        onClick={track}
+        onSelect={() => {
+          track();
+          if (chip && el.current && el.current.selectionStart !== chip.caret) {
+            setChip(null);
+            activeConvRef.current = null;
+          }
+        }}
+        onClick={() => {
+          track();
+          if (chip && el.current && el.current.selectionStart !== chip.caret) {
+            setChip(null);
+            activeConvRef.current = null;
+          }
+        }}
       />
       {tag !== 'none' && tag !== ctx.lang && (
         <span className={'lang-tag lang-' + tag} title="Detected script of this line">
           {tag === 'mixed' ? 'MIX' : tag.toUpperCase()}
         </span>
+      )}
+      {chip && (
+        <div
+          className="xlit-chip"
+          role="region"
+          aria-label="Online spelling suggestions"
+          onPointerDown={(e) => e.preventDefault()}
+        >
+          <span className="xlit-chip-label" aria-hidden="true">
+            ✨
+          </span>
+          {chip.candidates.map((cand, i) => (
+            <button
+              key={cand}
+              type="button"
+              className="xlit-chip-btn"
+              role="button"
+              aria-label={`Replace with ${cand} (Alt+${i + 1})`}
+              onClick={() => acceptSuggestion(cand)}
+            >
+              <span>{cand}</span>
+              <span className="xlit-key-hint" aria-hidden="true">
+                Alt+{i + 1}
+              </span>
+            </button>
+          ))}
+          <button
+            type="button"
+            className="xlit-chip-close"
+            aria-label="Dismiss suggestion"
+            onClick={() => {
+              setChip(null);
+              activeConvRef.current = null;
+            }}
+          >
+            ×
+          </button>
+        </div>
       )}
       {focused && sugs.length > 0 && (
         <ul className="suggest" role="listbox">
