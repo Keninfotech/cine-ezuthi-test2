@@ -8,6 +8,7 @@ import { useEditor } from './context';
 import { Field } from './Field';
 import { InkCanvas } from './InkCanvas';
 import { Modal } from '../ui/Modal';
+import { LANG_EXAMPLES } from '../lib/langExamples';
 
 export const TIME_OPTIONS: Record<Lang, string[]> = {
   ml: ['പകൽ', 'രാത്രി', 'രാവിലെ', 'വൈകുന്നേരം', 'DAY', 'NIGHT', 'CONTINUOUS'],
@@ -84,7 +85,11 @@ const BlockView = memo(function BlockView({ scene, block, index }: { scene: Scen
         value={block.text}
         className={'el el-' + block.type}
         ariaLabel={ELEMENT_LABEL[block.type]}
-        placeholder={index === 0 && !block.text && scene.blocks.length === 1 ? 'Write the action… (Tab changes element)' : ELEMENT_LABEL[block.type]}
+        placeholder={
+          index === 0 && !block.text && scene.blocks.length === 1
+            ? (LANG_EXAMPLES[ctx.lang]?.actionPlaceholder ?? 'Write the action… (Tab changes element)')
+            : ELEMENT_LABEL[block.type]
+        }
         showLangTag={block.type === 'dialogue'}
         suggestions={suggestions}
         translitSkip={block.type === 'transition' ? () => true : undefined}
@@ -219,7 +224,7 @@ export const SceneView = memo(function SceneView({ scene, number, pages }: { sce
           value={scene.heading}
           className="el el-heading"
           ariaLabel={`Scene ${number} heading`}
-          placeholder="INT. LOCATION - DAY"
+          placeholder={LANG_EXAMPLES[ctx.lang]?.sceneHeadingPlaceholder ?? 'INT. LOCATION - DAY'}
           suggestions={headingSuggestions}
           onChange={(v) => ops.setHeading(scene.id, v)}
           onKeyDown={(e, t, accept) => {

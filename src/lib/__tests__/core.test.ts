@@ -16,6 +16,7 @@ import { calculateCER, calculateWER, BENCHMARK_SAMPLES, runBenchmark } from '../
 import type { Recognizer } from '../recognizer';
 import { findMatchingVoice, TTS_LANG_CODES } from '../tts';
 import { TIME_OPTIONS } from '../../editor/ScriptPage';
+import { LANG_EXAMPLES } from '../langExamples';
 import type { Lang } from '../types';
 
 describe('transliteration', () => {
@@ -334,6 +335,51 @@ describe('heading suggestions TIME_OPTIONS', () => {
     const options = (TIME_OPTIONS as Record<string, string[]>)[unknownLang] ?? [];
     expect(options).toEqual([]);
     expect(() => options.filter((t) => t.length > 0)).not.toThrow();
+  });
+});
+
+describe('LANG_EXAMPLES multi-language dictionary', () => {
+  const supportedLangs: Lang[] = ['ml', 'ta', 'te', 'kn', 'hi', 'or', 'en'];
+
+  test('LANG_EXAMPLES has complete and distinct entries for all 7 languages', () => {
+    for (const lang of supportedLangs) {
+      const ex = LANG_EXAMPLES[lang];
+      expect(ex, `Missing examples for ${lang}`).toBeDefined();
+      expect(ex.scriptTitle).toBeTruthy();
+      expect(ex.seedSubtitle).toBeTruthy();
+      expect(ex.seedExample).toBeTruthy();
+      expect(ex.logline.protagonist).toBeTruthy();
+      expect(ex.logline.incitingIncident).toBeTruthy();
+      expect(ex.logline.goal).toBeTruthy();
+      expect(ex.logline.conflict).toBeTruthy();
+      expect(ex.storySubtitle).toBeTruthy();
+      expect(ex.storyPlaceholder).toBeTruthy();
+      expect(ex.keyMomentTitle).toBeTruthy();
+      expect(ex.keyMomentNote).toBeTruthy();
+      expect(ex.synopsisSubtitle).toBeTruthy();
+      expect(ex.synopsisPlaceholder).toBeTruthy();
+      expect(ex.beatSummary).toBeTruthy();
+      expect(ex.treatmentSubtitle).toBeTruthy();
+      expect(ex.treatmentSlug).toBeTruthy();
+      expect(ex.treatmentDesc).toBeTruthy();
+      expect(ex.treatmentLocation).toBeTruthy();
+      expect(ex.treatmentTime).toBeTruthy();
+      expect(ex.treatmentCharacters).toBeTruthy();
+      expect(ex.actionPlaceholder).toBeTruthy();
+      expect(ex.sceneHeadingPlaceholder).toBeTruthy();
+      expect(ex.directorExample).toBeTruthy();
+      expect(ex.writerExample).toBeTruthy();
+    }
+  });
+
+  test('each language has unique script title and seed examples', () => {
+    const titles = supportedLangs.map((l) => LANG_EXAMPLES[l].scriptTitle);
+    const uniqueTitles = new Set(titles);
+    expect(uniqueTitles.size).toBe(supportedLangs.length);
+
+    const seeds = supportedLangs.map((l) => LANG_EXAMPLES[l].seedExample);
+    const uniqueSeeds = new Set(seeds);
+    expect(uniqueSeeds.size).toBe(supportedLangs.length);
   });
 });
 

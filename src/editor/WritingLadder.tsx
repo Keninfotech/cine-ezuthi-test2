@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { IdeaData, KeyMoment, LoglineTemplate, Script, StoryData, SynopsisData, TreatmentData, TreatmentScene, WritingStage } from '../lib/types';
 import { uid } from '../lib/types';
 import { canTransliterate, transliterateWord } from '../lib/translit';
+import { LANG_EXAMPLES } from '../lib/langExamples';
 
 const GENRES = [
   'Realistic Drama',
@@ -92,6 +93,7 @@ function IdeaStage({
   onNext: () => void;
   onKey: (e: React.KeyboardEvent<HTMLTextAreaElement | HTMLInputElement>, set: (v: string) => void, cur: string) => void;
 }) {
+  const ex = LANG_EXAMPLES[script.language] ?? LANG_EXAMPLES.en;
   const idea: IdeaData = script.idea ?? {
     seed: '',
     genre: 'Drama',
@@ -125,7 +127,7 @@ function IdeaStage({
       <header className="ladder-header">
         <div>
           <span className="ladder-badge">Stage 1 of 5</span>
-          <h2>Idea · The Seed (വിത്ത് / விதை)</h2>
+          <h2>Idea · The Seed ({ex.seedSubtitle})</h2>
           <p className="muted">The foundational spark. One or two lines pinned across every subsequent stage.</p>
         </div>
         <div className="ladder-actions">
@@ -138,7 +140,7 @@ function IdeaStage({
             <span>Pin across all stages</span>
           </label>
           <button className="primary" onClick={onNext}>
-            Next: Story (Kathai) →
+            Next: Story ({LANG_EXAMPLES[script.language]?.storySubtitle ?? 'Kathai'}) →
           </button>
         </div>
       </header>
@@ -150,7 +152,7 @@ function IdeaStage({
           className="input ladder-seed-input"
           rows={3}
           value={idea.seed}
-          placeholder="e.g. കനത്ത മഴയിൽ ഒറ്റപ്പെട്ടുപോകുന്ന ഒരു സ്കൂൾ ടീച്ചറും ചായക്കടക്കാരനും തമ്മിലുള്ള സൗഹൃദം."
+          placeholder={ex.seedExample}
           onChange={(e) => setIdea({ seed: e.target.value })}
           onKeyDown={(e) => onKey(e, (v) => setIdea({ seed: v }), idea.seed)}
         />
@@ -181,7 +183,7 @@ function IdeaStage({
             <span className="lbl">1. Protagonist (Who is your lead?)</span>
             <input
               className="input"
-              placeholder="e.g. Lakshmi, an introverted village school teacher"
+              placeholder={ex.logline.protagonist}
               value={idea.logline.protagonist}
               onChange={(e) => setLogline('protagonist', e.target.value)}
               onKeyDown={(e) => onKey(e, (v) => setLogline('protagonist', v), idea.logline.protagonist)}
@@ -191,7 +193,7 @@ function IdeaStage({
             <span className="lbl">2. Inciting Incident (What disrupts their world?)</span>
             <input
               className="input"
-              placeholder="e.g. misses the last bus home during a flash storm"
+              placeholder={ex.logline.incitingIncident}
               value={idea.logline.incitingIncident}
               onChange={(e) => setLogline('incitingIncident', e.target.value)}
               onKeyDown={(e) => onKey(e, (v) => setLogline('incitingIncident', v), idea.logline.incitingIncident)}
@@ -201,7 +203,7 @@ function IdeaStage({
             <span className="lbl">3. Goal (What do they urgently want?)</span>
             <input
               className="input"
-              placeholder="e.g. reach home safely across flooded roads"
+              placeholder={ex.logline.goal}
               value={idea.logline.goal}
               onChange={(e) => setLogline('goal', e.target.value)}
               onKeyDown={(e) => onKey(e, (v) => setLogline('goal', v), idea.logline.goal)}
@@ -211,7 +213,7 @@ function IdeaStage({
             <span className="lbl">4. Central Conflict / Stakes (What stands in their way?)</span>
             <input
               className="input"
-              placeholder="e.g. rising floodwaters and an estranged companion"
+              placeholder={ex.logline.conflict}
               value={idea.logline.conflict}
               onChange={(e) => setLogline('conflict', e.target.value)}
               onKeyDown={(e) => onKey(e, (v) => setLogline('conflict', v), idea.logline.conflict)}
@@ -241,6 +243,7 @@ function StoryStage({
   onNext: () => void;
   onKey: (e: React.KeyboardEvent<HTMLTextAreaElement | HTMLInputElement>, set: (v: string) => void, cur: string) => void;
 }) {
+  const ex = LANG_EXAMPLES[script.language] ?? LANG_EXAMPLES.en;
   const story: StoryData = script.story ?? { prose: '', keyMoments: [] };
   const [newMomentTitle, setNewMomentTitle] = useState('');
   const [newMomentNote, setNewMomentNote] = useState('');
@@ -277,14 +280,14 @@ function StoryStage({
       <header className="ladder-header">
         <div>
           <span className="ladder-badge">Stage 2 of 5</span>
-          <h2>Story · Kathai (കഥ / கதை)</h2>
+          <h2>Story · {ex.storySubtitle}</h2>
           <p className="muted">The full tale in flowing prose, start to finish. A soft space with zero screenplay formatting.</p>
         </div>
         <div className="ladder-stats">
           <span><b>{words}</b> words</span>
           <span><b>~{readMinutes}</b> min reading time</span>
           <button className="primary" onClick={onNext}>
-            Next: Synopsis →
+            Next: Synopsis ({LANG_EXAMPLES[script.language]?.synopsisSubtitle ?? 'Synopsis'}) →
           </button>
         </div>
       </header>
@@ -295,7 +298,7 @@ function StoryStage({
             className="input ladder-prose-editor"
             rows={22}
             value={story.prose}
-            placeholder="Write the full story freely here in prose. Describe the characters, the world, the emotional arc, and the ending without worrying about sluglines or margins..."
+            placeholder={ex.storyPlaceholder}
             onChange={(e) => setStory({ prose: e.target.value })}
             onKeyDown={(e) => onKey(e, (v) => setStory({ prose: v }), story.prose)}
           />
@@ -315,7 +318,7 @@ function StoryStage({
               <form className="form add-moment-form" onSubmit={addKeyMoment}>
                 <input
                   className="input"
-                  placeholder="Moment title (e.g. First meeting)"
+                  placeholder={ex.keyMomentTitle}
                   value={newMomentTitle}
                   onChange={(e) => setNewMomentTitle(e.target.value)}
                   autoFocus
@@ -323,7 +326,7 @@ function StoryStage({
                 <textarea
                   className="input"
                   rows={2}
-                  placeholder="Note on why this is crucial..."
+                  placeholder={ex.keyMomentNote}
                   value={newMomentNote}
                   onChange={(e) => setNewMomentNote(e.target.value)}
                 />
@@ -365,6 +368,7 @@ function SynopsisStage({
   onNext: () => void;
   onKey: (e: React.KeyboardEvent<HTMLTextAreaElement | HTMLInputElement>, set: (v: string) => void, cur: string) => void;
 }) {
+  const ex = LANG_EXAMPLES[script.language] ?? LANG_EXAMPLES.en;
   const synopsis: SynopsisData = script.synopsis ?? {
     prose: '',
     targetWords: 400,
@@ -403,7 +407,7 @@ function SynopsisStage({
       <header className="ladder-header">
         <div>
           <span className="ladder-badge">Stage 3 of 5</span>
-          <h2>Synopsis · Major Beats (~1 Page)</h2>
+          <h2>Synopsis · Major Beats ({ex.synopsisSubtitle})</h2>
           <p className="muted">The condensed narrative highlighting major turning points only. Target: 1 page.</p>
         </div>
         <div className="ladder-actions">
@@ -416,7 +420,7 @@ function SynopsisStage({
             📖 {splitView ? 'Hide Story Reference' : 'Split View: Compare with Story'}
           </button>
           <button className="primary" onClick={onNext}>
-            Next: Treatment →
+            Next: Treatment ({LANG_EXAMPLES[script.language]?.treatmentSubtitle ?? 'Treatment'}) →
           </button>
         </div>
       </header>
@@ -439,7 +443,7 @@ function SynopsisStage({
         {splitView && (
           <div className="story-reference-panel">
             <div className="ref-head">
-              <h4>Stage 2: Story (Kathai) Reference</h4>
+              <h4>Stage 2: Story ({LANG_EXAMPLES[script.language]?.storySubtitle ?? 'Kathai'}) Reference</h4>
               <span className="muted small">Read-only reference</span>
             </div>
             <div className="ref-body">
@@ -457,7 +461,7 @@ function SynopsisStage({
             className="input ladder-prose-editor"
             rows={14}
             value={synopsis.prose}
-            placeholder="Write the focused one-page synopsis here. Keep the narrative punchy and spotlight the protagonist's core dilemma, turning points, and final climax..."
+            placeholder={ex.synopsisPlaceholder}
             onChange={(e) => setSynopsis({ prose: e.target.value })}
             onKeyDown={(e) => onKey(e, (v) => setSynopsis({ prose: v }), synopsis.prose)}
           />
@@ -469,7 +473,7 @@ function SynopsisStage({
                 <span className="beat-title">{b.name}</span>
                 <input
                   className="input"
-                  placeholder="1-2 sentences on this beat..."
+                  placeholder={ex.beatSummary}
                   value={b.summary}
                   onChange={(e) => setBeatSummary(b.id, e.target.value)}
                 />
@@ -495,6 +499,7 @@ function TreatmentStage({
   onConvertToScreenplay: () => void;
   onKey: (e: React.KeyboardEvent<HTMLTextAreaElement | HTMLInputElement>, set: (v: string) => void, cur: string) => void;
 }) {
+  const ex = LANG_EXAMPLES[script.language] ?? LANG_EXAMPLES.en;
   const treatment: TreatmentData = script.treatment ?? { scenes: [] };
 
   const setTreatment = (patch: Partial<TreatmentData>) => {
@@ -553,7 +558,7 @@ function TreatmentStage({
       <header className="ladder-header">
         <div>
           <span className="ladder-badge">Stage 4 of 5</span>
-          <h2>Treatment · Scene Structure (காட்சி வரிசை)</h2>
+          <h2>Treatment · Scene Structure ({ex.treatmentSubtitle})</h2>
           <p className="muted">The story broken scene by scene in prose. Order now matters. Tag characters and locations.</p>
         </div>
         <div className="ladder-actions">
@@ -590,7 +595,7 @@ function TreatmentStage({
               <input
                 className="input treatment-slug-input"
                 value={sc.slug}
-                placeholder="INT. LOCATION - DAY"
+                placeholder={ex.treatmentSlug}
                 onChange={(e) => updateCard(sc.id, { slug: e.target.value })}
                 onKeyDown={(e) => onKey(e, (v) => updateCard(sc.id, { slug: v }), sc.slug)}
               />
@@ -627,7 +632,7 @@ function TreatmentStage({
             <textarea
               className="input treatment-desc-input"
               rows={3}
-              placeholder="Prose description of the scene's emotional beat, physical action, and character exchange..."
+              placeholder={ex.treatmentDesc}
               value={sc.description}
               onChange={(e) => updateCard(sc.id, { description: e.target.value })}
               onKeyDown={(e) => onKey(e, (v) => updateCard(sc.id, { description: v }), sc.description)}
@@ -638,7 +643,7 @@ function TreatmentStage({
                 <span>Location:</span>
                 <input
                   className="input small"
-                  placeholder="e.g. Chai Shop"
+                  placeholder={ex.treatmentLocation}
                   value={sc.location}
                   onChange={(e) => updateCard(sc.id, { location: e.target.value })}
                 />
@@ -648,7 +653,7 @@ function TreatmentStage({
                 <span>Time:</span>
                 <input
                   className="input small"
-                  placeholder="e.g. Morning"
+                  placeholder={ex.treatmentTime}
                   value={sc.time}
                   onChange={(e) => updateCard(sc.id, { time: e.target.value })}
                 />
@@ -658,7 +663,7 @@ function TreatmentStage({
                 <span>Characters:</span>
                 <input
                   className="input small"
-                  placeholder="Comma-separated (e.g. Ramu, Lakshmi)"
+                  placeholder={ex.treatmentCharacters}
                   value={sc.characters.join(', ')}
                   onChange={(e) =>
                     updateCard(sc.id, {

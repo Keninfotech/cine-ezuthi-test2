@@ -17,6 +17,7 @@ import { WritingLadder } from './WritingLadder';
 import { PinnedIdeaBar } from './PinnedIdeaBar';
 import { TabletPageWriter } from './TabletPageWriter';
 import { isTablet } from '../lib/device';
+import { LANG_EXAMPLES } from '../lib/langExamples';
 
 type DialogName = 'characters' | 'check' | 'versions' | 'export' | 'title' | 'settings' | 'benchmark' | null;
 
@@ -206,10 +207,10 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
 
           {/* Group 2: The Writing Ladder Stages (Proposal Slides 11 & 12) */}
           <nav className="stage-ladder-nav" role="tablist" aria-label="The Writing Ladder">
-            <button role="tab" aria-selected={stage === 'idea'} className={stage === 'idea' ? 'on' : ''} onClick={() => handleSelectStage('idea')} title="Stage 1: Idea (The Seed)">Idea</button>
-            <button role="tab" aria-selected={stage === 'story'} className={stage === 'story' ? 'on' : ''} onClick={() => handleSelectStage('story')} title="Stage 2: Story (Kathai - Free Prose)">Story</button>
-            <button role="tab" aria-selected={stage === 'synopsis'} className={stage === 'synopsis' ? 'on' : ''} onClick={() => handleSelectStage('synopsis')} title="Stage 3: Synopsis (Major Beats)">Synopsis</button>
-            <button role="tab" aria-selected={stage === 'treatment'} className={stage === 'treatment' ? 'on' : ''} onClick={() => handleSelectStage('treatment')} title="Stage 4: Treatment (Scene Structure)">Treatment</button>
+            <button role="tab" aria-selected={stage === 'idea'} className={stage === 'idea' ? 'on' : ''} onClick={() => handleSelectStage('idea')} title={`Stage 1: Idea (${LANG_EXAMPLES[script.language]?.seedSubtitle ?? 'The Seed'})`}>Idea</button>
+            <button role="tab" aria-selected={stage === 'story'} className={stage === 'story' ? 'on' : ''} onClick={() => handleSelectStage('story')} title={`Stage 2: Story (${LANG_EXAMPLES[script.language]?.storySubtitle ?? 'Prose'})`}>Story</button>
+            <button role="tab" aria-selected={stage === 'synopsis'} className={stage === 'synopsis' ? 'on' : ''} onClick={() => handleSelectStage('synopsis')} title={`Stage 3: Synopsis (${LANG_EXAMPLES[script.language]?.synopsisSubtitle ?? 'Major Beats'})`}>Synopsis</button>
+            <button role="tab" aria-selected={stage === 'treatment'} className={stage === 'treatment' ? 'on' : ''} onClick={() => handleSelectStage('treatment')} title={`Stage 4: Treatment (${LANG_EXAMPLES[script.language]?.treatmentSubtitle ?? 'Scene Structure'})`}>Treatment</button>
             <button role="tab" aria-selected={stage === 'screenplay'} className={stage === 'screenplay' ? 'on' : ''} onClick={() => handleSelectStage('screenplay')} title="Stage 5: Screenplay (Strict Format)">Screenplay</button>
           </nav>
 

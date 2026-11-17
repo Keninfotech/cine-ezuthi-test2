@@ -6,6 +6,7 @@ import { emptyScript, sampleScript } from './lib/sample';
 import { importBackup } from './lib/backup';
 import { Modal } from './ui/Modal';
 import { pageCount, DEFAULT_CALIBRATION } from './lib/screenplay';
+import { LANG_EXAMPLES } from './lib/langExamples';
 
 export function Library({
   onOpen,
@@ -179,7 +180,7 @@ export function Library({
       {creating && (
         <Modal title="New script" onClose={() => setCreating(false)}>
           <form className="form" onSubmit={create}>
-            <label>Title<input className="input" autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. മഴക്കാലം" /></label>
+            <label>Title<input className="input" autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder={LANG_EXAMPLES[lang]?.scriptTitle ?? 'e.g. Untitled'} /></label>
             <div className="lbl">Writing language</div>
             <div className="seg big lang-grid">
               {(['ml', 'ta', 'te', 'kn', 'hi', 'or', 'en'] as Lang[]).map((l) => (
@@ -231,8 +232,8 @@ export function Welcome({ onDone, onSample }: { onDone: () => void; onSample: ()
       t: 'Keep your pen.',
       b: (
         <>
-          <p>Cine Ezhuthu turns handwriting in <b>Malayalam</b> or <b>Tamil</b> into typed text in the same language, then lays it out as a proper screenplay.</p>
-          <p className="muted">No translation. Write in Malayalam, get a Malayalam script.</p>
+          <p>Cine Ezhuthu turns handwriting in <b>Malayalam</b>, <b>Tamil</b>, <b>Telugu</b>, <b>Kannada</b>, <b>Hindi</b>, <b>Odia</b>, or <b>English</b> into typed text in the same language, then lays it out as a proper screenplay.</p>
+          <p className="muted">No translation. Write in your native language, get a formatted screenplay.</p>
         </>
       ),
     },

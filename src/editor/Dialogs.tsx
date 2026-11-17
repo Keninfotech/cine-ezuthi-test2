@@ -9,6 +9,7 @@ import {
 import { deleteVersion, listVersions, saveVersion, storageEstimate, requestPersistence } from '../lib/db';
 import { breakdownCSV, docBlob, download, printPDF, safeName, shareToWhatsApp, toFountain } from '../lib/exporters';
 import { exportBackup } from '../lib/backup';
+import { LANG_EXAMPLES } from '../lib/langExamples';
 
 // ---------------- Find & replace ----------------
 
@@ -264,8 +265,8 @@ export function TitlePageDialog({ onClose }: { onClose: () => void }) {
     <Modal title="Title page" onClose={onClose}>
       <div className="form">
         <label>Title<input className="input" value={tp.title} onChange={(e) => set('title', e.target.value)} /></label>
-        <label>Written by<input className="input" value={tp.writtenBy} onChange={(e) => set('writtenBy', e.target.value)} placeholder="Screenwriter name" /></label>
-        <label>Directed by<input className="input" value={tp.director ?? ''} onChange={(e) => set('director', e.target.value)} placeholder="Director name" /></label>
+        <label>Written by<input className="input" value={tp.writtenBy} onChange={(e) => set('writtenBy', e.target.value)} placeholder={LANG_EXAMPLES[script.language]?.writerExample ?? 'Screenwriter name'} /></label>
+        <label>Directed by<input className="input" value={tp.director ?? ''} onChange={(e) => set('director', e.target.value)} placeholder={LANG_EXAMPLES[script.language]?.directorExample ?? 'Director name'} /></label>
         
         <div>
           <div className="lbl" style={{ marginBottom: 6 }}>Studio / Production Logo</div>
@@ -354,7 +355,7 @@ export function ExportDialog({ onClose, sceneId }: { onClose: () => void; sceneI
                   className="input"
                   value={script.titlePage.director ?? ''}
                   onChange={(e) => updateTitlePage('director', e.target.value)}
-                  placeholder="e.g. Mani Ratnam"
+                  placeholder={LANG_EXAMPLES[script.language]?.directorExample ?? 'e.g. Mani Ratnam'}
                 />
               </label>
               <label className="small">
@@ -363,7 +364,7 @@ export function ExportDialog({ onClose, sceneId }: { onClose: () => void; sceneI
                   className="input"
                   value={script.titlePage.writtenBy ?? ''}
                   onChange={(e) => updateTitlePage('writtenBy', e.target.value)}
-                  placeholder="Screenwriter name"
+                  placeholder={LANG_EXAMPLES[script.language]?.writerExample ?? 'Screenwriter name'}
                 />
               </label>
               <div>
