@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ElementType, Lang, Script, Settings, WritingStage } from '../lib/types';
 import { LANG_LABEL, LANG_NATIVE, REVISION_DRAFTS } from '../lib/types';
 import { allCharacters, allLocations, checkCharacterConsistency, convertTreatmentToScenes, eighths, ELEMENT_LABEL, pageCount, wordCount } from '../lib/screenplay';
-import { saveVersion, persistent } from '../lib/db';
+import { saveVersion, saveScript, persistent } from '../lib/db';
 import { canTransliterate } from '../lib/translit';
 import { scriptReader, type TTSState } from '../lib/tts';
 import { useScriptState } from './useScriptState';
@@ -11,7 +11,7 @@ import { SceneView } from './ScriptPage';
 import { HandwritingPad } from './HandwritingPad';
 import { ScenePanel } from './ScenePanel';
 import { Board, Navigator } from './Scenes';
-import { CharactersDialog, ConsistencyDialog, ExportDialog, FindBar, SettingsDialog, TitlePageDialog, VersionsDialog } from './Dialogs';
+import { CharactersDialog, ConsistencyDialog, ExportDialog, FindBar, SettingsDialog, TitlePageDialog, VersionsDialog, VoiceHelpDialog, TranslateDialog, TTSDialog } from './Dialogs';
 import { BenchmarkDialog } from './BenchmarkDialog';
 import { WritingLadder } from './WritingLadder';
 import { PinnedIdeaBar } from './PinnedIdeaBar';
@@ -19,7 +19,7 @@ import { TabletPageWriter } from './TabletPageWriter';
 import { isTablet } from '../lib/device';
 import { LANG_EXAMPLES } from '../lib/langExamples';
 
-type DialogName = 'characters' | 'check' | 'versions' | 'export' | 'title' | 'settings' | 'benchmark' | null;
+type DialogName = 'characters' | 'check' | 'versions' | 'export' | 'title' | 'settings' | 'benchmark' | 'translate' | 'tts' | null;
 
 const TOOL_TYPES: ElementType[] = ['action', 'character', 'parenthetical', 'dialogue', 'transition'];
 const ALL_LANGS: Lang[] = ['ml', 'ta', 'te', 'kn', 'hi', 'or', 'en'];
@@ -67,14 +67,28 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
     currentSceneId: null,
     currentBlockId: null,
     currentSpeaker: '',
+    currentText: null,
+    currentOriginalText: null,
     currentLang: null,
+    fallbackLang: null,
+    notice: null,
     error: null,
     availableLangs: [],
+    rate: 1.0,
   });
 
+  const defaultTtsLang = useMemo(() => {
+    if (ttsState.availableLangs.includes(script.language)) return script.language;
+    if (ttsState.availableLangs.includes('en')) return 'en';
+    if (ttsState.availableLangs.includes('hi')) return 'hi';
+    if (ttsState.availableLangs.length > 0) return ttsState.availableLangs[0];
+    return script.language;
+  }, [script.language, ttsState.availableLangs]);
+
   const [ttsLangOverride, setTtsLangOverride] = useState<{ id: string; lang: Lang } | null>(null);
-  const ttsLang = ttsLangOverride && ttsLangOverride.id === script.id ? ttsLangOverride.lang : script.language;
+  const ttsLang = ttsLangOverride && ttsLangOverride.id === script.id ? ttsLangOverride.lang : defaultTtsLang;
   const setTtsLang = (next: Lang) => setTtsLangOverride({ id: script.id, lang: next });
+  const [voiceHelpLang, setVoiceHelpLang] = useState<Lang | null>(null);
 
   useEffect(() => {
     return scriptReader.subscribe(setTtsState);
@@ -262,9 +276,9 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
               <button
                 className={'tb topbar-btn read-btn' + (ttsState.playing ? ' on' : '')}
                 onClick={handleToggleRead}
-                title={`Read aloud in ${LANG_LABEL[ttsLang]} ${ttsLang === script.language ? '(Original)' : '(Adapted)'}`}
+                title={`Read aloud in ${LANG_LABEL[ttsLang]} voice (Translates ${LANG_LABEL[script.language]} → ${LANG_LABEL[ttsLang]})`}
               >
-                {ttsState.playing ? (ttsState.paused ? '▶ Resume' : '⏸ Pause') : '🔊 Read'}
+                {ttsState.playing ? (ttsState.paused ? '▶ Resume' : '⏸ Pause') : `🔊 Read (${LANG_LABEL[ttsLang]})`}
               </button>
               <select
                 className="topbar-select tts-lang-select"
@@ -272,6 +286,7 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
                 onChange={(e) => {
                   const next = e.target.value as Lang;
                   setTtsLang(next);
+                  scriptReader.clearError();
                   if (ttsState.playing) {
                     scriptReader.stop();
                     setTimeout(() => {
@@ -282,18 +297,27 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
                     }, 60);
                   }
                 }}
-                title="Select language for text-to-speech read aloud"
+                title="Select target voice / language for read aloud"
                 aria-label="Read aloud language"
               >
-                <option value={script.language}>
-                  {LANG_LABEL[script.language]} (Script)
-                </option>
-                {ALL_LANGS.filter((l) => l !== script.language).map((l) => (
-                  <option key={l} value={l}>
-                    {LANG_LABEL[l]}
-                  </option>
-                ))}
+                {ALL_LANGS.map((l) => {
+                  const isNative = l === script.language;
+                  const hasVoice = ttsState.availableLangs.includes(l);
+                  return (
+                    <option key={l} value={l}>
+                      {LANG_LABEL[l]} {isNative ? '(Original)' : '(Translate)'}{hasVoice ? ' ✓' : ''}
+                    </option>
+                  );
+                })}
               </select>
+              <button
+                className="icon small topbar-btn tts-settings-btn"
+                onClick={() => setDialog('tts')}
+                title="Read Aloud Voice & Speech Studio"
+                aria-label="Read Aloud settings"
+              >
+                ⚙
+              </button>
               {ttsState.playing && (
                 <button className="icon small topbar-btn danger" onClick={() => scriptReader.stop()} title="Stop Read Aloud">
                   ■
@@ -315,6 +339,13 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
 
           {/* Group 4: Utility Actions & Responsive "More" Menu */}
           <div className="topbar-group topbar-utilities">
+            <button
+              className="tb topbar-btn translate-topbar-btn"
+              onClick={() => setDialog('translate')}
+              title="Translate screenplay to another language"
+            >
+              🌐 Translate
+            </button>
             <button className="tb topbar-btn primary" onClick={() => setDialog('export')}>Export</button>
             <button
               className={'icon topbar-btn more-btn' + (moreOpen ? ' on' : '')}
@@ -327,6 +358,7 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
               {issues > 0 && <span className="badge mini">{issues}</span>}
             </button>
             <div className="topbar-desktop-tools">
+              <button className="tb topbar-btn" onClick={() => setDialog('translate')} title="Translate script to another language">🌐 Translate</button>
               <button className="tb topbar-btn" onClick={() => setDialog('characters')}>Characters</button>
               {stage === 'screenplay' && (
                 <button className="tb topbar-btn" onClick={() => setDialog('check')}>Check{issues > 0 && <span className="badge">{issues}</span>}</button>
@@ -338,17 +370,72 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
           </div>
         </header>
 
-        {ttsState.error && (
-          <div className="tts-error" role="alert">
-            <span className="tts-error-text">⚠️ {ttsState.error}</span>
-            <button
-              className="tts-error-dismiss"
-              onClick={() => scriptReader.clearError()}
-              aria-label="Dismiss error"
-              title="Dismiss"
-            >
-              ✕
-            </button>
+        {(ttsState.notice || ttsState.error) && (
+          <div className={'tts-banner' + (ttsState.error ? ' tts-error' : ' tts-notice')} role="alert">
+            <span className="tts-banner-text">
+              {ttsState.error ? `⚠️ ${ttsState.error}` : `ℹ️ ${ttsState.notice}`}
+            </span>
+            <div className="tts-banner-actions">
+              {ttsState.fallbackLang && (
+                <>
+                  {ttsState.fallbackLang !== 'hi' && ttsState.availableLangs.includes('hi') && (
+                    <button
+                      className="tb topbar-btn tts-banner-btn"
+                      onClick={() => {
+                        setTtsLang('hi');
+                        if (ttsState.playing) {
+                          scriptReader.stop();
+                          const targetScene = activeScene ?? script.scenes[0];
+                          if (targetScene) scriptReader.playScene(targetScene, 'hi', script.language);
+                        }
+                      }}
+                    >
+                      Read in Hindi
+                    </button>
+                  )}
+                  {ttsState.fallbackLang !== 'en' && ttsState.availableLangs.includes('en') && (
+                    <button
+                      className="tb topbar-btn tts-banner-btn"
+                      onClick={() => {
+                        setTtsLang('en');
+                        if (ttsState.playing) {
+                          scriptReader.stop();
+                          const targetScene = activeScene ?? script.scenes[0];
+                          if (targetScene) scriptReader.playScene(targetScene, 'en', script.language);
+                        }
+                      }}
+                    >
+                      Read in English
+                    </button>
+                  )}
+                </>
+              )}
+              <button
+                className="tb topbar-btn tts-banner-btn primary"
+                onClick={() => setDialog('translate')}
+                title="Translate screenplay into English, Hindi or other languages"
+              >
+                🌐 Translate Script
+              </button>
+              <button
+                className="tb topbar-btn tts-banner-btn info-btn"
+                onClick={() => setVoiceHelpLang(ttsLang)}
+                title="Instructions to install native regional voices"
+              >
+                Install {LANG_LABEL[ttsLang]} voice ↗
+              </button>
+              <button
+                className="tts-error-dismiss"
+                onClick={() => {
+                  scriptReader.clearError();
+                  scriptReader.clearNotice();
+                }}
+                aria-label="Dismiss banner"
+                title="Dismiss"
+              >
+                ✕
+              </button>
+            </div>
           </div>
         )}
 
@@ -384,6 +471,12 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
                 handleToggleRead();
               }}>
                 <span>🔊 {ttsState.playing ? (ttsState.paused ? 'Resume Read Aloud' : 'Pause Read Aloud') : `Read Aloud (${LANG_LABEL[ttsLang]})`}</span>
+              </button>
+              <button className="menu-item" onClick={() => { setMoreOpen(false); setDialog('tts'); }}>
+                <span>🎙️ Read Aloud Voice Studio</span>
+              </button>
+              <button className="menu-item" onClick={() => { setMoreOpen(false); setDialog('translate'); }}>
+                <span>🌐 Translate Script</span>
               </button>
               <button className="menu-item" onClick={() => { setMoreOpen(false); setDialog('benchmark'); }}>
                 <span>🔬 Handwriting Lab</span>
@@ -506,6 +599,41 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
 
         {padOpen && <HandwritingPad onClose={() => setPadOpen(false)} />}
 
+        {/* Live speech teleprompter */}
+        {ttsState.playing && ttsState.currentText && (
+          <div className="tts-floating-teleprompter" role="status" aria-live="polite">
+            <div className="tts-tele-speaker">
+              <span className="tts-tele-dot" />
+              <span className="tts-tele-speaker-name">{ttsState.currentSpeaker || 'Narrator'}</span>
+              <span className="tts-tele-lang-pill">
+                Speaking in {LANG_LABEL[ttsState.currentLang ?? ttsLang]} voice
+              </span>
+            </div>
+            <div className="tts-tele-text">"{ttsState.currentText}"</div>
+            {ttsState.currentOriginalText && ttsState.currentOriginalText !== ttsState.currentText && (
+              <div className="tts-tele-orig">
+                Original ({LANG_LABEL[script.language]}): {ttsState.currentOriginalText}
+              </div>
+            )}
+            <div className="tts-tele-controls">
+              <button
+                className="tb topbar-btn tts-tele-btn"
+                onClick={() => (ttsState.paused ? scriptReader.resume() : scriptReader.pause())}
+                title={ttsState.paused ? 'Resume' : 'Pause'}
+              >
+                {ttsState.paused ? '▶ Resume' : '⏸ Pause'}
+              </button>
+              <button
+                className="tb topbar-btn tts-tele-btn danger"
+                onClick={() => scriptReader.stop()}
+                title="Stop Read Aloud"
+              >
+                ■ Stop
+              </button>
+            </div>
+          </div>
+        )}
+
         <footer className="status">
           <span className="status-stage-label">Stage: <b>{stage.toUpperCase()}</b></span>
           {stage === 'screenplay' ? (
@@ -547,6 +675,30 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
           />
         )}
         {dialog === 'benchmark' && <BenchmarkDialog onClose={() => setDialog(null)} />}
+        {dialog === 'tts' && (
+          <TTSDialog
+            targetLang={ttsLang}
+            onSelectLang={setTtsLang}
+            activeSceneId={activeSceneId}
+            onClose={() => setDialog(null)}
+          />
+        )}
+        {dialog === 'translate' && (
+          <TranslateDialog
+            onClose={() => setDialog(null)}
+            onApplyTranslatedScript={async (newScript, asCopy) => {
+              if (asCopy) {
+                await saveScript(newScript);
+                location.hash = '#/script/' + newScript.id;
+              } else {
+                ops.update(() => newScript, true);
+                setSavedFlash(`Script translated to ${LANG_LABEL[newScript.language]}!`);
+                setTimeout(() => setSavedFlash(''), 3000);
+              }
+            }}
+          />
+        )}
+        {voiceHelpLang && <VoiceHelpDialog lang={voiceHelpLang} onClose={() => setVoiceHelpLang(null)} />}
       </div>
     </Ctx.Provider>
   );

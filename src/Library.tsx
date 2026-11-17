@@ -7,6 +7,7 @@ import { importBackup } from './lib/backup';
 import { Modal } from './ui/Modal';
 import { pageCount, DEFAULT_CALIBRATION } from './lib/screenplay';
 import { LANG_EXAMPLES } from './lib/langExamples';
+import { TranslateDialog } from './editor/Dialogs';
 
 export function Library({
   onOpen,
@@ -51,6 +52,7 @@ export function Library({
   const [pass, setPass] = useState('');
   const [err, setErr] = useState('');
   const [confirmDel, setConfirmDel] = useState<Script | null>(null);
+  const [translateTarget, setTranslateTarget] = useState<Script | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const refresh = () => listScripts().then(setScripts);
@@ -163,6 +165,9 @@ export function Library({
                     <span className="open-glyph" aria-hidden="true">→</span>
                   </button>
                   <div className="script-card-controls">
+                    <button className="link" onClick={() => setTranslateTarget(s)} aria-label={'Translate ' + s.title} title="Translate screenplay">
+                      🌐 Translate
+                    </button>
                     <button className="link danger" onClick={() => setConfirmDel(s)} aria-label={'Delete ' + s.title} title="Delete screenplay">
                       Delete
                     </button>
@@ -220,6 +225,19 @@ export function Library({
             <button onClick={() => setConfirmDel(null)}>Cancel</button>
           </div>
         </Modal>
+      )}
+
+      {translateTarget && (
+        <TranslateDialog
+          script={translateTarget}
+          onClose={() => setTranslateTarget(null)}
+          onApplyTranslatedScript={async (newScript, _asCopy) => {
+            await saveScript(newScript);
+            setTranslateTarget(null);
+            refresh();
+            onOpen(newScript.id);
+          }}
+        />
       )}
     </div>
   );

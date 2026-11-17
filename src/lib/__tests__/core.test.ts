@@ -3,6 +3,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { transliterate, transliterateWord, setUserDictionary, isDictionaryWord } from '../translit';
 import { suggestSpellings, setServerUrlForTest, clearXlitCache } from '../xlitServer';
 import { canApplySuggestion, applySuggestion } from '../fieldSuggestion';
+import { translateText, translateScene, translateScript } from '../translate';
 import {
   checkCharacterConsistency, cycleType, detectScript, eighths, findAll, nextType,
   pageCount, parseHeading, renameCharacter, replaceAll, breakdown, DEFAULT_CALIBRATION, visualWidth,
@@ -19,7 +20,7 @@ import { isScratchOut, applyScratch } from '../ink';
 import type { Stroke } from '../types';
 import { calculateCER, calculateWER, BENCHMARK_SAMPLES, runBenchmark } from '../benchmark';
 import type { Recognizer } from '../recognizer';
-import { findMatchingVoice, getAvailableVoices, detectAvailableLangs, TTS_LANG_CODES } from '../tts';
+import { findMatchingVoice, getAvailableVoices, detectAvailableLangs, findBestVoiceForLang, TTS_LANG_CODES } from '../tts';
 import { indicToLatin, convertIndicToIndic, adaptTextForSpeech } from '../phonetic';
 import { TIME_OPTIONS } from '../../editor/ScriptPage';
 import { LANG_EXAMPLES } from '../langExamples';
@@ -380,6 +381,30 @@ describe('TTS voice matching', () => {
     expect(getAvailableVoices(voices, 'hi')).toHaveLength(1);
     expect(getAvailableVoices(voices, 'kn')).toHaveLength(0);
   });
+
+  test('findBestVoiceForLang returns direct voice or intelligent phonetic fallback', () => {
+    const mockVoices = [
+      { name: 'Google हिन्दी', lang: 'hi-IN' } as SpeechSynthesisVoice,
+      { name: 'Microsoft David', lang: 'en-US' } as SpeechSynthesisVoice,
+    ];
+    // Exact match for Hindi
+    const hi = findBestVoiceForLang(mockVoices, 'hi');
+    expect(hi?.voice.name).toBe('Google हिन्दी');
+    expect(hi?.isFallback).toBe(false);
+
+    // Fallback for Kannada (not installed) -> chooses Hindi voice
+    const kn = findBestVoiceForLang(mockVoices, 'kn');
+    expect(kn?.voice.name).toBe('Google हिन्दी');
+    expect(kn?.actualLang).toBe('hi');
+    expect(kn?.isFallback).toBe(true);
+
+    // If only English is installed -> chooses English voice
+    const enOnly = [{ name: 'Microsoft David', lang: 'en-US' } as SpeechSynthesisVoice];
+    const knEn = findBestVoiceForLang(enOnly, 'kn');
+    expect(knEn?.voice.name).toBe('Microsoft David');
+    expect(knEn?.actualLang).toBe('en');
+    expect(knEn?.isFallback).toBe(true);
+  });
 });
 
 describe('phonetic cross-language TTS speech adaptation', () => {
@@ -614,6 +639,93 @@ describe('Field suggestion replacement logic', () => {
 
     // Invalid position or text returns null
     expect(applySuggestion(text, 6, 'mismatch', 'தீனா', 9)).toBeNull();
+  });
+});
+
+describe('translate module', () => {
+  test('translateText returns original string if text is empty or fromLang === toLang', async () => {
+    expect(await translateText('', 'kn', 'en')).toBe('');
+    expect(await translateText('   ', 'kn', 'en')).toBe('   ');
+    expect(await translateText('ನಮಸ್ಕಾರ', 'kn', 'kn')).toBe('ನಮಸ್ಕಾರ');
+  });
+
+  test('translateText handles mocked API response and caching', async () => {
+    const originalFetch = globalThis.fetch;
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => [[['Hello', 'ನಮಸ್ಕಾರ', null, null, 1]]],
+    } as Response);
+    globalThis.fetch = fetchMock;
+
+    try {
+      const translated = await translateText('ನಮಸ್ಕಾರ', 'kn', 'en');
+      expect(translated).toBe('Hello');
+
+      // Second call should hit in-memory cache without calling fetch again
+      const cached = await translateText('ನಮಸ್ಕಾರ', 'kn', 'en');
+      expect(cached).toBe('Hello');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test('translateScene translates heading, synopsis and block texts', async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn().mockImplementation(async (url: string) => {
+      const q = new URL(url).searchParams.get('q') || '';
+      return {
+        ok: true,
+        json: async () => [[[q + ' (en)', q]]],
+      } as Response;
+    });
+
+    try {
+      const scene = {
+        id: 'sc-1',
+        heading: 'INT. ROOM - DAY',
+        synopsis: 'A hero enters',
+        blocks: [
+          { id: 'b1', type: 'action' as const, text: 'Raju walks in' },
+          { id: 'b2', type: 'dialogue' as const, text: 'Hello world' },
+        ],
+        memoIds: [],
+        photoIds: [],
+        ink: [],
+      };
+
+      const result = await translateScene(scene, 'kn', 'en');
+      expect(result.heading).toBe('INT. ROOM - DAY (en)');
+      expect(result.synopsis).toBe('A hero enters (en)');
+      expect(result.blocks[0].text).toBe('Raju walks in (en)');
+      expect(result.blocks[1].text).toBe('Hello world (en)');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test('translateScript clones and translates all fields to target language', async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn().mockImplementation(async (url: string) => {
+      const q = new URL(url).searchParams.get('q') || '';
+      return {
+        ok: true,
+        json: async () => [[['Trans: ' + q, q]]],
+      } as Response;
+    });
+
+    try {
+      const script = sampleScript();
+      const translated = await translateScript(script, 'en');
+
+      expect(translated.id).not.toBe(script.id);
+      expect(translated.language).toBe('en');
+      expect(translated.title).toContain('(English)');
+      expect(translated.scenes.length).toBe(script.scenes.length);
+      expect(translated.scenes[0].heading).toContain('Trans:');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });
 

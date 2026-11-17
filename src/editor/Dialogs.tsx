@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import type { Lang, Script, Settings, Version } from '../lib/types';
 import { LANG_LABEL, LANG_NATIVE, REVISION_DRAFTS } from '../lib/types';
 import { Modal } from '../ui/Modal';
-import { useEditor } from './context';
+import { Ctx, useEditor } from './context';
 import {
   checkCharacterConsistency, cueName, findAll, renameCharacter, replaceAll, wordCount, DEFAULT_CALIBRATION,
 } from '../lib/screenplay';
@@ -10,6 +10,8 @@ import { deleteUserWord, deleteVersion, listUserWords, listVersions, saveVersion
 import { breakdownCSV, docBlob, download, printPDF, safeName, shareToWhatsApp, toFountain } from '../lib/exporters';
 import { exportBackup } from '../lib/backup';
 import { LANG_EXAMPLES } from '../lib/langExamples';
+import { translateScript } from '../lib/translate';
+import { scriptReader, getAvailableVoices } from '../lib/tts';
 
 // ---------------- Find & replace ----------------
 
@@ -780,6 +782,372 @@ export function SettingsDialog({
         )}
         {persisted && <p className="ok small">✓ Storage is protected from automatic clean-up.</p>}
         {onReplayWelcome && <button className="link" onClick={onReplayWelcome}>Show the welcome tour again</button>}
+      </div>
+    </Modal>
+  );
+}
+
+export function VoiceHelpDialog({ lang, onClose }: { lang: Lang; onClose: () => void }) {
+  const langName = LANG_LABEL[lang] ?? lang;
+  return (
+    <Modal title={`Install ${langName} Voice`} onClose={onClose}>
+      <div className="form voice-help-dialog">
+        <p>
+          Your operating system currently does not have a native <b>{langName}</b> text-to-speech voice installed.
+        </p>
+
+        <h4>Automatic Phonetic Fallback</h4>
+        <p className="muted small">
+          Cine Ezhuthu automatically adapts your {langName} screenplay phonetically into Hindi or English voices so you can listen right now without installing anything!
+        </p>
+
+        <h4>To Install Native {langName} Voice on Windows 10 / 11:</h4>
+        <ol className="small muted" style={{ paddingLeft: '20px', lineHeight: '1.6' }}>
+          <li>Press <kbd style={{ padding: '2px 6px', background: 'rgba(255,255,255,0.1)', borderRadius: '3px' }}>Win + I</kbd> on your keyboard to open Windows <b>Settings</b>.</li>
+          <li>Click <b>Time &amp; Language</b> → <b>Language &amp; Region</b> (or <b>Speech</b>).</li>
+          <li>Click <b>Add a language</b>, type <b>{langName}</b>, and select it.</li>
+          <li>Ensure the <b>Text-to-speech</b> option is checked, then click <b>Install</b>.</li>
+          <li>Once installed, refresh this page and the native {langName} voice will be detected automatically!</li>
+        </ol>
+
+        <h4>On Mac / macOS:</h4>
+        <ol className="small muted" style={{ paddingLeft: '20px', lineHeight: '1.6' }}>
+          <li>Open <b>System Settings</b> → <b>Accessibility</b> → <b>Spoken Content</b>.</li>
+          <li>Click <b>System Voice</b> → <b>Manage Voices...</b></li>
+          <li>Find <b>{langName}</b> and click the download icon.</li>
+        </ol>
+
+        <div style={{ marginTop: '16px', display: 'flex', justifyContent: 'flex-end' }}>
+          <button className="primary" onClick={onClose}>Got it</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+export function TranslateDialog({
+  script: explicitScript,
+  onClose,
+  onApplyTranslatedScript,
+}: {
+  script?: Script;
+  onClose: () => void;
+  onApplyTranslatedScript: (newScript: Script, asCopy: boolean) => void;
+}) {
+  const editorCtx = useContext(Ctx);
+  const script = explicitScript ?? editorCtx?.script;
+  const currentLang = script?.language ?? 'en';
+  const otherLangs = (['en', 'hi', 'ta', 'te', 'kn', 'ml', 'or'] as Lang[]).filter((l) => l !== currentLang);
+  const [targetLang, setTargetLang] = useState<Lang>(otherLangs[0] || 'en');
+  const [asNewCopy, setAsNewCopy] = useState(true);
+  const [translating, setTranslating] = useState(false);
+  const [progress, setProgress] = useState({ done: 0, total: 0 });
+  const [error, setError] = useState<string | null>(null);
+
+  if (!script) return null;
+
+  const totalElements = script.scenes.length + (script.story ? 1 : 0) + (script.synopsis ? 1 : 0);
+
+  const handleStartTranslate = async () => {
+    setTranslating(true);
+    setError(null);
+    setProgress({ done: 0, total: totalElements });
+
+    try {
+      const translated = await translateScript(script, targetLang, (done, total) => {
+        setProgress({ done, total });
+      });
+      onApplyTranslatedScript(translated, asNewCopy);
+      onClose();
+    } catch (err) {
+      setError('Translation error: ' + (err instanceof Error ? err.message : String(err)));
+      setTranslating(false);
+    }
+  };
+
+  const pct = progress.total > 0 ? Math.min(100, Math.round((progress.done / progress.total) * 100)) : 0;
+
+  return (
+    <Modal title="Translate Screenplay" onClose={translating ? () => {} : onClose}>
+      <div className="form translate-dialog">
+        <p style={{ margin: '0 0 12px', lineHeight: 1.5 }}>
+          Translate <b>{script.title || 'Untitled'}</b> from <b>{LANG_LABEL[currentLang]} ({LANG_NATIVE[currentLang]})</b> into your desired target language.
+        </p>
+
+        <label>
+          <b>Target Language</b>
+          <select
+            className="input"
+            value={targetLang}
+            disabled={translating}
+            onChange={(e) => setTargetLang(e.target.value as Lang)}
+          >
+            {otherLangs.map((l) => (
+              <option key={l} value={l}>
+                {LANG_LABEL[l]} ({LANG_NATIVE[l]})
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <div className="translate-summary-box" style={{
+          margin: '12px 0',
+          padding: '10px 12px',
+          background: 'rgba(255,255,255,0.04)',
+          borderRadius: '6px',
+          border: '1px solid var(--line)',
+          fontSize: '12px',
+          color: 'var(--fg-secondary)'
+        }}>
+          <div style={{ fontWeight: 600, color: 'var(--fg)', marginBottom: '4px' }}>What will be translated:</div>
+          <div>✓ Screenplay scenes ({script.scenes.length} scenes, actions, dialogues & headings)</div>
+          {script.treatment?.scenes && script.treatment.scenes.length > 0 && (
+            <div>✓ Treatment structure ({script.treatment.scenes.length} scene cards)</div>
+          )}
+          {script.synopsis?.prose && <div>✓ Synopsis beats & prose</div>}
+          {script.story?.prose && <div>✓ Story prose & key moments</div>}
+          {script.idea?.seed && <div>✓ Logline & Seed concept</div>}
+          {script.characters && script.characters.length > 0 && <div>✓ Character list ({script.characters.length} characters)</div>}
+        </div>
+
+        <div className="check" style={{ marginTop: '8px' }}>
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={asNewCopy}
+              disabled={translating}
+              onChange={(e) => setAsNewCopy(e.target.checked)}
+              style={{ marginTop: '3px' }}
+            />
+            <span>
+              <b>Create a new translated script copy (Recommended)</b>
+              <br />
+              <span className="muted small">
+                Keeps your original {LANG_LABEL[currentLang]} screenplay safe and adds a new {LANG_LABEL[targetLang]} screenplay copy to your library.
+              </span>
+            </span>
+          </label>
+        </div>
+
+        {translating && (
+          <div style={{ marginTop: '16px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '6px' }}>
+              <span>Translating into {LANG_LABEL[targetLang]}...</span>
+              <span>{pct}% ({progress.done} / {progress.total})</span>
+            </div>
+            <div style={{ width: '100%', height: '6px', background: 'rgba(255,255,255,0.1)', borderRadius: '3px', overflow: 'hidden' }}>
+              <div
+                style={{
+                  width: `${pct}%`,
+                  height: '100%',
+                  background: 'var(--gold)',
+                  transition: 'width 0.2s ease',
+                }}
+              />
+            </div>
+          </div>
+        )}
+
+        {error && <p className="error small" style={{ marginTop: '12px' }}>⚠️ {error}</p>}
+
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '20px' }}>
+          <button type="button" onClick={onClose} disabled={translating}>Cancel</button>
+          <button type="button" className="primary" onClick={handleStartTranslate} disabled={translating}>
+            {translating ? 'Translating…' : `Translate to ${LANG_LABEL[targetLang]}`}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+export function TTSDialog({
+  targetLang,
+  onSelectLang,
+  activeSceneId,
+  onClose,
+}: {
+  targetLang: Lang;
+  onSelectLang: (lang: Lang) => void;
+  activeSceneId: string | null;
+  onClose: () => void;
+}) {
+  const { script, ttsState } = useEditor();
+  const allVoices = scriptReader.getAllVoices();
+  const langVoices = getAvailableVoices(allVoices, targetLang);
+  const [selectedVoiceURI, setSelectedVoiceURI] = useState<string>(
+    scriptReader.getPreferredVoiceURI() ?? (langVoices[0]?.voiceURI ?? '')
+  );
+  const [rate, setRateState] = useState<number>(scriptReader.getRate());
+  const [autoTranslate, setAutoTranslate] = useState(true);
+
+  const activeSceneIndex = activeSceneId
+    ? script.scenes.findIndex((s) => s.id === activeSceneId)
+    : 0;
+  const currentScene = script.scenes[activeSceneIndex] ?? script.scenes[0];
+
+  const handleTestVoice = () => {
+    const v = allVoices.find((x) => x.voiceURI === selectedVoiceURI) ?? langVoices[0] ?? allVoices[0];
+    if (!v) return;
+    const testLines: Record<Lang, string> = {
+      en: 'Scene one. EXT. STREET - DAY. Raju looks around in the crowd.',
+      hi: 'पहला दृश्य। बाहरी स्थान। सड़क - दिन। राजू भीड़ में चारों ओर देखता है।',
+      kn: 'ದೃಶ್ಯ ಒಂದು. ಹೊರಗೆ. ಬೀದಿ - ದಿನ. ರಾಜು ಜನಸಂದಣಿಯಲ್ಲಿ ಸುತ್ತಲೂ ನೋಡುತ್ತಾನೆ.',
+      ta: 'காட்சி ஒன்று. வெளி. தெரு - பகல். ராஜு கூட்டத்தில் சுற்றிலும் பார்க்கிறான்.',
+      te: 'సన్నివేశం ఒకటి. బయట. వీధి - పగలు. రాజు జనసందోహంలో చుట్టూ చూస్తాడు.',
+      ml: 'രംഗം ഒന്ന്. പുറം. തെരുവ് - പകൽ. രാജു ആൾക്കൂട്ടത്തിൽ ചുറ്റും നോക്കുന്നു.',
+      or: 'ଦୃଶ୍ୟ ଏକ. ବାହାର. ରାସ୍ତା - ଦିନ. ରାଜୁ ଭିଡ଼ରେ ଚାରିଆଡ଼େ ଦେଖୁଛି.',
+    };
+    scriptReader.testVoice(v, testLines[targetLang] ?? testLines.en);
+  };
+
+  const handlePlayScene = () => {
+    if (selectedVoiceURI) scriptReader.setPreferredVoiceURI(selectedVoiceURI);
+    scriptReader.setRate(rate);
+    if (currentScene) {
+      scriptReader.playScene(
+        currentScene,
+        targetLang,
+        autoTranslate ? script.language : undefined
+      );
+    }
+    onClose();
+  };
+
+  const handlePlayEntireScript = () => {
+    if (selectedVoiceURI) scriptReader.setPreferredVoiceURI(selectedVoiceURI);
+    scriptReader.setRate(rate);
+    scriptReader.playScript(
+      script,
+      targetLang,
+      autoTranslate ? script.language : undefined
+    );
+    onClose();
+  };
+
+  return (
+    <Modal title="🔊 Read Aloud (Text to Speech)" onClose={onClose}>
+      <div className="form tts-dialog">
+        <p style={{ margin: '0 0 12px', lineHeight: 1.5 }}>
+          Listen to your screenplay read aloud with character acting voices. Read in the original script language or translate aloud to another target language voice.
+        </p>
+
+        <label>
+          <b>Target Reading Voice / Language</b>
+          <select
+            className="input"
+            value={targetLang}
+            onChange={(e) => {
+              const next = e.target.value as Lang;
+              onSelectLang(next);
+              const nextVoices = getAvailableVoices(allVoices, next);
+              if (nextVoices.length > 0) {
+                setSelectedVoiceURI(nextVoices[0].voiceURI);
+                scriptReader.setPreferredVoiceURI(nextVoices[0].voiceURI);
+              }
+            }}
+          >
+            {(['en', 'hi', 'kn', 'ta', 'te', 'ml', 'or'] as Lang[]).map((l) => {
+              const hasVoice = ttsState.availableLangs.includes(l);
+              const isNative = l === script.language;
+              return (
+                <option key={l} value={l}>
+                  {LANG_LABEL[l]} ({LANG_NATIVE[l]}) {isNative ? '— Script Language' : '— Translated'}{hasVoice ? ' (✓ Installed Voice)' : ''}
+                </option>
+              );
+            })}
+          </select>
+        </label>
+
+        {langVoices.length > 0 ? (
+          <label style={{ marginTop: '10px' }}>
+            <b>System Voice on this Device</b>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+              <select
+                className="input"
+                style={{ flex: 1 }}
+                value={selectedVoiceURI}
+                onChange={(e) => {
+                  setSelectedVoiceURI(e.target.value);
+                  scriptReader.setPreferredVoiceURI(e.target.value);
+                }}
+              >
+                {langVoices.map((v) => (
+                  <option key={v.voiceURI} value={v.voiceURI}>
+                    {v.name} ({v.lang})
+                  </option>
+                ))}
+              </select>
+              <button type="button" onClick={handleTestVoice} title="Test this voice sample">
+                🔊 Test
+              </button>
+            </div>
+          </label>
+        ) : (
+          <div className="tts-notice small" style={{ marginTop: '8px', padding: '8px 10px', borderRadius: '4px' }}>
+            ℹ️ No native {LANG_LABEL[targetLang]} voice installed on this device. Cine Ezhuthu will read using an intelligent phonetic voice fallback (e.g. Hindi/English).
+          </div>
+        )}
+
+        {targetLang !== script.language && (
+          <div className="check" style={{ marginTop: '12px' }}>
+            <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={autoTranslate}
+                onChange={(e) => setAutoTranslate(e.target.checked)}
+                style={{ marginTop: '3px' }}
+              />
+              <span>
+                <b>Translate into {LANG_LABEL[targetLang]} before reading (Recommended)</b>
+                <br />
+                <span className="muted small">
+                  Translates dialogue and actions from {LANG_LABEL[script.language]} into {LANG_LABEL[targetLang]} so the {LANG_LABEL[targetLang]} voice speaks natural {LANG_LABEL[targetLang]} words.
+                </span>
+              </span>
+            </label>
+          </div>
+        )}
+
+        <label style={{ marginTop: '12px' }}>
+          <b>Speaking Speed ({rate}x)</b>
+          <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
+            {[0.8, 1.0, 1.2, 1.4].map((r) => (
+              <button
+                type="button"
+                key={r}
+                className={rate === r ? 'on' : ''}
+                style={{ flex: 1, padding: '4px 0' }}
+                onClick={() => {
+                  setRateState(r);
+                  scriptReader.setRate(r);
+                }}
+              >
+                {r === 1.0 ? '1.0x Normal' : `${r}x`}
+              </button>
+            ))}
+          </div>
+        </label>
+
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', marginTop: '22px' }}>
+          <button
+            type="button"
+            className="danger-btn"
+            disabled={!ttsState.playing}
+            onClick={() => scriptReader.stop()}
+          >
+            ■ Stop
+          </button>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <button type="button" onClick={onClose}>Close</button>
+            <button type="button" onClick={handlePlayEntireScript}>
+              ▶ Entire Script
+            </button>
+            <button type="button" className="primary" onClick={handlePlayScene}>
+              ▶ Read Scene {activeSceneIndex + 1}
+            </button>
+          </div>
+        </div>
       </div>
     </Modal>
   );

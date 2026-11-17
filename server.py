@@ -185,6 +185,42 @@ class XlitHandler(BaseHTTPRequestHandler):
             self.wfile.write(json.dumps(candidates).encode('utf-8'))
             return
 
+        if parsed.path == '/translate':
+            params = urllib.parse.parse_qs(parsed.query)
+            sl = params.get('sl', ['auto'])[0].strip().lower()
+            tl = params.get('tl', ['en'])[0].strip().lower()
+            q = params.get('q', [''])[0].strip()
+
+            if not q:
+                self.send_response(400)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Access-Control-Allow-Origin', '*')
+                self.end_headers()
+                self.wfile.write(json.dumps({'error': 'Missing q parameter'}).encode('utf-8'))
+                return
+
+            try:
+                import urllib.request
+                gtx_url = f"https://translate.googleapis.com/translate_a/single?client=gtx&sl={sl}&tl={tl}&dt=t&q={urllib.parse.quote(q)}"
+                req = urllib.request.Request(gtx_url, headers={'User-Agent': 'Mozilla/5.0'})
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    raw = resp.read().decode('utf-8')
+                    gtx_data = json.loads(raw)
+                    translated = "".join(chunk[0] for chunk in gtx_data[0] if chunk and chunk[0])
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'application/json')
+                    self.send_header('Access-Control-Allow-Origin', '*')
+                    self.end_headers()
+                    self.wfile.write(json.dumps({'translated': translated, 'sl': sl, 'tl': tl}).encode('utf-8'))
+                    return
+            except Exception as e:
+                self.send_response(500)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Access-Control-Allow-Origin', '*')
+                self.end_headers()
+                self.wfile.write(json.dumps({'error': str(e)}).encode('utf-8'))
+                return
+
         self.send_response(404)
         self.end_headers()
 
