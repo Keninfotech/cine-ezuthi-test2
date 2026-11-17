@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 import type { Lang, Script, Settings } from '../lib/types';
 import type { FocusReq, ScriptOps } from './useScriptState';
+import type { TTSState } from '../lib/tts';
 
 export interface ActiveField {
   sceneId: string;
@@ -25,6 +26,9 @@ export interface EditorCtx {
   lang: Lang;
   characters: string[];
   locations: string[];
+  ttsLang: Lang;
+  setTtsLang: (l: Lang) => void;
+  ttsState: TTSState;
 }
 
 export const Ctx = createContext<EditorCtx | null>(null);

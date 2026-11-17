@@ -19,7 +19,8 @@ import { isScratchOut, applyScratch } from '../ink';
 import type { Stroke } from '../types';
 import { calculateCER, calculateWER, BENCHMARK_SAMPLES, runBenchmark } from '../benchmark';
 import type { Recognizer } from '../recognizer';
-import { findMatchingVoice, TTS_LANG_CODES } from '../tts';
+import { findMatchingVoice, getAvailableVoices, detectAvailableLangs, TTS_LANG_CODES } from '../tts';
+import { indicToLatin, convertIndicToIndic, adaptTextForSpeech } from '../phonetic';
 import { TIME_OPTIONS } from '../../editor/ScriptPage';
 import { LANG_EXAMPLES } from '../langExamples';
 import type { Lang } from '../types';
@@ -363,6 +364,60 @@ describe('TTS voice matching', () => {
     ];
     expect(findMatchingVoice(voices, 'hi')?.name).toBe('Hindi Underscore');
     expect(findMatchingVoice(voices, 'or')?.name).toBe('Oriya ISO 639-2');
+  });
+
+  test('getAvailableVoices and detectAvailableLangs identify all available languages', () => {
+    const voices = [
+      { name: 'Google हिन्दी', lang: 'hi-IN' } as SpeechSynthesisVoice,
+      { name: 'Microsoft David', lang: 'en-US' } as SpeechSynthesisVoice,
+      { name: 'Google മലയാളം', lang: 'ml-IN' } as SpeechSynthesisVoice,
+    ];
+    const available = detectAvailableLangs(voices);
+    expect(available).toContain('hi');
+    expect(available).toContain('en');
+    expect(available).toContain('ml');
+    expect(available).not.toContain('kn');
+    expect(getAvailableVoices(voices, 'hi')).toHaveLength(1);
+    expect(getAvailableVoices(voices, 'kn')).toHaveLength(0);
+  });
+});
+
+describe('phonetic cross-language TTS speech adaptation', () => {
+  test('indicToLatin accurately romanizes Indic scripts for English TTS', () => {
+    expect(indicToLatin('ഞാൻ വന്നു')).toBe('nyaan vannu');
+    expect(indicToLatin('ಕನ್ನಡ')).toBe('kannada');
+    expect(indicToLatin('வணக்கம்')).toBe('vanakkam');
+    expect(indicToLatin('నమస్కారం')).toBe('namaskaaram');
+    expect(indicToLatin('नमस्ते')).toBe('namastee');
+    expect(indicToLatin('ଧନ୍ୟବାଦ')).toBe('dhanyabaada');
+  });
+
+  test('convertIndicToIndic converts scripts isomorphically across Indian languages', () => {
+    // Malayalam 'കನ್ನಡ' -> Kannada 'ಕನ್ನಡ', Hindi 'कन्नड', Telugu 'కన్నడ'
+    expect(convertIndicToIndic('കನ್ನಡ', 'kn')).toBe('ಕನ್ನಡ');
+    expect(convertIndicToIndic('കನ್ನಡ', 'hi')).toBe('कन्नड');
+    expect(convertIndicToIndic('കನ್ನಡ', 'te')).toBe('కన్నడ');
+
+    // Kannada 'ನಮಸ್ಕಾರ' -> Hindi 'नमस्कार'
+    expect(convertIndicToIndic('ನಮಸ್ಕಾರ', 'hi')).toBe('नमस्कार');
+
+    // Hindi 'नमस्ते' -> Malayalam 'നമസ്തേ', Telugu 'నమస్తే'
+    expect(convertIndicToIndic('नमस्ते', 'ml')).toBe('നമസ്തേ');
+    expect(convertIndicToIndic('नमस्ते', 'te')).toBe('నమస్తే');
+  });
+
+  test('adaptTextForSpeech handles same language, other Indic languages, and English', () => {
+    // Same language: untouched
+    expect(adaptTextForSpeech('നമസ്കാരം സാർ', 'ml', 'ml')).toBe('നമസ്കാരം സാർ');
+
+    // Reading in English: romanized
+    expect(adaptTextForSpeech('നമസ്കാരം സാർ', 'en', 'ml')).toContain('namaskaaram');
+
+    // Reading Malayalam in Hindi: converted to Devanagari
+    expect(adaptTextForSpeech('നമസ്കാരം', 'hi', 'ml')).toBe('नमस्कारं');
+
+    // Reading Kannada in Telugu: converted to Telugu script
+    expect(adaptTextForSpeech('ಕನ್ನಡ', 'te', 'kn')).toBe('కన్నడ');
   });
 });
 

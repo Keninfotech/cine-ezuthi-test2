@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ElementType, Script, Settings, WritingStage } from '../lib/types';
-import { LANG_NATIVE, REVISION_DRAFTS } from '../lib/types';
+import type { ElementType, Lang, Script, Settings, WritingStage } from '../lib/types';
+import { LANG_LABEL, LANG_NATIVE, REVISION_DRAFTS } from '../lib/types';
 import { allCharacters, allLocations, checkCharacterConsistency, convertTreatmentToScenes, eighths, ELEMENT_LABEL, pageCount, wordCount } from '../lib/screenplay';
 import { saveVersion, persistent } from '../lib/db';
 import { canTransliterate } from '../lib/translit';
@@ -22,6 +22,7 @@ import { LANG_EXAMPLES } from '../lib/langExamples';
 type DialogName = 'characters' | 'check' | 'versions' | 'export' | 'title' | 'settings' | 'benchmark' | null;
 
 const TOOL_TYPES: ElementType[] = ['action', 'character', 'parenthetical', 'dialogue', 'transition'];
+const ALL_LANGS: Lang[] = ['ml', 'ta', 'te', 'kn', 'hi', 'or', 'en'];
 const isTouch = typeof window !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const isTabDevice = typeof window !== 'undefined' && isTablet();
 
@@ -66,8 +67,14 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
     currentSceneId: null,
     currentBlockId: null,
     currentSpeaker: '',
+    currentLang: null,
     error: null,
+    availableLangs: [],
   });
+
+  const [ttsLangOverride, setTtsLangOverride] = useState<{ id: string; lang: Lang } | null>(null);
+  const ttsLang = ttsLangOverride && ttsLangOverride.id === script.id ? ttsLangOverride.lang : script.language;
+  const setTtsLang = (next: Lang) => setTtsLangOverride({ id: script.id, lang: next });
 
   useEffect(() => {
     return scriptReader.subscribe(setTtsState);
@@ -95,6 +102,7 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
   const ctx: EditorCtx = {
     script, settings, updateSettings: onSettings, ops, focusReq, requestFocus, active, setActive,
     penMode: padOpen || (isTabDevice && pagePenMode), translit, lang: script.language, characters, locations,
+    ttsLang, setTtsLang, ttsState,
   };
 
   const activeSceneId = activeIds?.sceneId ?? script.scenes[0]?.id ?? null;
@@ -102,6 +110,31 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
   const activeScene = activeSceneIdx >= 0 ? script.scenes[activeSceneIdx] : null;
   const activeBlock = activeScene?.blocks.find((b) => b.id === activeIds?.fieldId) ?? null;
   const onHeading = !!activeIds && activeIds.fieldId === 'h-' + activeIds.sceneId;
+
+  const handleToggleRead = () => {
+    if (ttsState.playing) {
+      if (ttsState.paused) scriptReader.resume();
+      else scriptReader.pause();
+      return;
+    }
+
+    if (stage === 'screenplay') {
+      const targetScene = activeScene ?? script.scenes[0];
+      if (targetScene) scriptReader.playScene(targetScene, ttsLang, script.language);
+    } else if (stage === 'story' && script.story?.prose) {
+      scriptReader.playText(script.story.prose, ttsLang, script.language, 'Story');
+    } else if (stage === 'synopsis' && script.synopsis?.prose) {
+      scriptReader.playText(script.synopsis.prose, ttsLang, script.language, 'Synopsis');
+    } else if (stage === 'idea' && script.idea?.seed) {
+      scriptReader.playText(script.idea.seed, ttsLang, script.language, 'Idea');
+    } else if (stage === 'treatment' && script.treatment?.scenes.length) {
+      const text = script.treatment.scenes.map((s) => `${s.slug}\n${s.description}`).join('\n\n');
+      scriptReader.playText(text, ttsLang, script.language, 'Treatment');
+    } else {
+      const targetScene = activeScene ?? script.scenes[0];
+      if (targetScene) scriptReader.playScene(targetScene, ttsLang, script.language);
+    }
+  };
 
   const jump = (sceneId: string) => {
     setView('write');
@@ -225,28 +258,48 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
               </div>
             )}
 
-            {stage === 'screenplay' && (
+            <div className="button-pair tts-group">
               <button
                 className={'tb topbar-btn read-btn' + (ttsState.playing ? ' on' : '')}
-                onClick={() => {
-                  if (ttsState.playing) {
-                    if (ttsState.paused) scriptReader.resume();
-                    else scriptReader.pause();
-                  } else {
-                    const targetScene = activeScene ?? script.scenes[0];
-                    if (targetScene) scriptReader.playScene(targetScene, script.language);
-                  }
-                }}
-                title="Read script aloud with distinct on-device character voices"
+                onClick={handleToggleRead}
+                title={`Read aloud in ${LANG_LABEL[ttsLang]} ${ttsLang === script.language ? '(Original)' : '(Adapted)'}`}
               >
                 {ttsState.playing ? (ttsState.paused ? '▶ Resume' : '⏸ Pause') : '🔊 Read'}
               </button>
-            )}
-            {ttsState.playing && (
-              <button className="icon small topbar-btn danger" onClick={() => scriptReader.stop()} title="Stop Read Aloud">
-                ■
-              </button>
-            )}
+              <select
+                className="topbar-select tts-lang-select"
+                value={ttsLang}
+                onChange={(e) => {
+                  const next = e.target.value as Lang;
+                  setTtsLang(next);
+                  if (ttsState.playing) {
+                    scriptReader.stop();
+                    setTimeout(() => {
+                      if (stage === 'screenplay') {
+                        const targetScene = activeScene ?? script.scenes[0];
+                        if (targetScene) scriptReader.playScene(targetScene, next, script.language);
+                      }
+                    }, 60);
+                  }
+                }}
+                title="Select language for text-to-speech read aloud"
+                aria-label="Read aloud language"
+              >
+                <option value={script.language}>
+                  {LANG_LABEL[script.language]} (Script)
+                </option>
+                {ALL_LANGS.filter((l) => l !== script.language).map((l) => (
+                  <option key={l} value={l}>
+                    {LANG_LABEL[l]}
+                  </option>
+                ))}
+              </select>
+              {ttsState.playing && (
+                <button className="icon small topbar-btn danger" onClick={() => scriptReader.stop()} title="Stop Read Aloud">
+                  ■
+                </button>
+              )}
+            </div>
 
             <div className="button-pair">
               <button className="icon topbar-btn" onClick={undo} disabled={!canUndo} aria-label="Undo" title="Undo (⌘Z)">↶</button>
@@ -326,20 +379,12 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
                   <span>🗂 Switch to {view === 'write' ? 'Cards Board' : 'Script View'}</span>
                 </button>
               )}
-              {stage === 'screenplay' && (
-                <button className="menu-item" onClick={() => {
-                  setMoreOpen(false);
-                  if (ttsState.playing) {
-                    if (ttsState.paused) scriptReader.resume();
-                    else scriptReader.pause();
-                  } else {
-                    const targetScene = activeScene ?? script.scenes[0];
-                    if (targetScene) scriptReader.playScene(targetScene, script.language);
-                  }
-                }}>
-                  <span>🔊 {ttsState.playing ? (ttsState.paused ? 'Resume Read Aloud' : 'Pause Read Aloud') : 'Read Aloud with Voices'}</span>
-                </button>
-              )}
+              <button className="menu-item" onClick={() => {
+                setMoreOpen(false);
+                handleToggleRead();
+              }}>
+                <span>🔊 {ttsState.playing ? (ttsState.paused ? 'Resume Read Aloud' : 'Pause Read Aloud') : `Read Aloud (${LANG_LABEL[ttsLang]})`}</span>
+              </button>
               <button className="menu-item" onClick={() => { setMoreOpen(false); setDialog('benchmark'); }}>
                 <span>🔬 Handwriting Lab</span>
               </button>

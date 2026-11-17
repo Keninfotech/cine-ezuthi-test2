@@ -5,6 +5,7 @@ import { detectScript } from '../lib/screenplay';
 import { suggestSpellings, isXlitConfigured } from '../lib/xlitServer';
 import { setUserWord } from '../lib/db';
 import { canApplySuggestion, applySuggestion } from '../lib/fieldSuggestion';
+import { scriptReader } from '../lib/tts';
 
 const BOUNDARY = /[\s.,!?;:)\]"'\-—]/;
 
@@ -276,6 +277,16 @@ export function Field(p: Props) {
         setChip(null);
         activeConvRef.current = null;
       }
+    }
+    if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      const selStart = t.selectionStart;
+      const selEnd = t.selectionEnd;
+      const toSpeak = selStart !== selEnd ? t.value.slice(selStart, selEnd) : t.value;
+      if (toSpeak.trim()) {
+        scriptReader.speakText(toSpeak, ctx.ttsLang, ctx.script.language, undefined, p.id, p.sceneId);
+      }
+      return;
     }
     if (sugs.length && focused) {
       if (e.key === 'ArrowDown') {

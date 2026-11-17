@@ -1,7 +1,9 @@
 import { memo, useState } from 'react';
 import type { Block, ElementType, Lang, Scene, Stroke } from '../lib/types';
+import { LANG_LABEL } from '../lib/types';
 import { cycleType, nextType, parseHeading, ELEMENT_LABEL } from '../lib/screenplay';
 import { transliterate, canTransliterate } from '../lib/translit';
+import { scriptReader } from '../lib/tts';
 import { pickRecognizer } from '../lib/recognizer';
 import { isScratchOut, applyScratch } from '../lib/ink';
 import { useEditor } from './context';
@@ -76,8 +78,10 @@ const BlockView = memo(function BlockView({ scene, block, index }: { scene: Scen
         ? (v: string) => ['CUT TO:', 'DISSOLVE TO:', 'FADE OUT.', 'SMASH CUT TO:', 'MATCH CUT TO:', 'FADE IN:'].filter((c) => match(v, c))
         : undefined;
 
+  const isSpeaking = ctx.ttsState.playing && ctx.ttsState.currentBlockId === block.id;
+
   return (
-    <div className={'block-row t-' + block.type}>
+    <div className={'block-row t-' + block.type + (isSpeaking ? ' speaking' : '')}>
       {block.type === 'parenthetical' && <span className="paren">(</span>}
       <Field
         id={block.id}
@@ -137,6 +141,27 @@ const BlockView = memo(function BlockView({ scene, block, index }: { scene: Scen
         }}
       />
       {block.type === 'parenthetical' && <span className="paren">)</span>}
+      {block.text.trim() && (
+        <button
+          className="block-tts-btn"
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            scriptReader.speakText(
+              block.text,
+              ctx.ttsLang,
+              ctx.script.language,
+              block.type === 'dialogue' ? 'Speaker' : 'Action',
+              block.id,
+              scene.id
+            );
+          }}
+          title={`Read block aloud in ${LANG_LABEL[ctx.ttsLang]} (Alt+S)`}
+          aria-label="Read block aloud"
+        >
+          🔊
+        </button>
+      )}
     </div>
   );
 });
@@ -214,9 +239,11 @@ export const SceneView = memo(function SceneView({ scene, number, pages }: { sce
     setReviewModal(null);
   };
 
+  const isHeadingSpeaking = ctx.ttsState.playing && ctx.ttsState.currentBlockId === ('h-' + scene.id);
+
   return (
     <section className="scene" data-scene-id={scene.id} id={'scene-' + scene.id}>
-      <div className="scene-head">
+      <div className={'scene-head' + (isHeadingSpeaking ? ' speaking' : '')}>
         <span className="scene-num" aria-hidden>{number}</span>
         <Field
           id={'h-' + scene.id}
@@ -260,6 +287,27 @@ export const SceneView = memo(function SceneView({ scene, number, pages }: { sce
             }
           }}
         />
+        {scene.heading.trim() && (
+          <button
+            className="block-tts-btn heading-tts-btn"
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              scriptReader.speakText(
+                scene.heading,
+                ctx.ttsLang,
+                ctx.script.language,
+                'Action / Heading',
+                'h-' + scene.id,
+                scene.id
+              );
+            }}
+            title={`Read heading aloud in ${LANG_LABEL[ctx.ttsLang]} (Alt+S)`}
+            aria-label="Read heading aloud"
+          >
+            🔊
+          </button>
+        )}
         <div className="scene-actions">
           <button
             className={'scene-ink-btn' + (inkOpen ? ' on' : '')}
