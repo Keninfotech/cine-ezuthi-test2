@@ -511,35 +511,18 @@ export function SettingsDialog({
   const [userWords, setUserWords] = useState<{ word: string; native: string }[]>([]);
   const [newLatin, setNewLatin] = useState('');
   const [newNative, setNewNative] = useState('');
-  const [serverStatus, setServerStatus] = useState<'idle' | 'starting' | 'connected' | 'disconnected'>('idle');
-
-  const pingServer = async () => {
-    try {
-      const res = await fetch('http://127.0.0.1:8000/status', { signal: AbortSignal.timeout(1500) });
-      if (res.ok) {
-        setServerStatus('connected');
-        return true;
-      }
-    } catch {}
-    setServerStatus('disconnected');
-    return false;
-  };
+  const [isOnline, setIsOnline] = useState<boolean>(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
 
   useEffect(() => {
-    let ignore = false;
-    if (settings.onlineSuggestions) {
-      fetch('http://127.0.0.1:8000/status', { signal: AbortSignal.timeout(1500) })
-        .then((r) => {
-          if (!ignore) setServerStatus(r.ok ? 'connected' : 'disconnected');
-        })
-        .catch(() => {
-          if (!ignore) setServerStatus('disconnected');
-        });
-    }
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
     return () => {
-      ignore = true;
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
     };
-  }, [settings.onlineSuggestions]);
+  }, []);
 
   const refreshUserWords = (l: Lang) => {
     listUserWords(l).then(setUserWords);
@@ -621,33 +604,25 @@ export function SettingsDialog({
         <label className="check">
           <input
             type="checkbox"
-            checked={settings.onlineSuggestions ?? false}
-            onChange={async (e) => {
-              const checked = e.target.checked;
-              onChange({ ...settings, onlineSuggestions: checked });
-              if (checked) {
-                setServerStatus('starting');
-                try {
-                  await fetch('/api/start-xlit-server', { method: 'POST' });
-                } catch {}
-                setTimeout(pingServer, 800);
-              } else {
-                setServerStatus('idle');
-              }
+            checked={settings.onlineSuggestions ?? true}
+            onChange={(e) => {
+              onChange({ ...settings, onlineSuggestions: e.target.checked });
             }}
           />
           <span>
             <b>Online spelling suggestions</b>
             {settings.onlineSuggestions && (
               <span style={{ marginLeft: 8, fontSize: 11, fontWeight: 'normal' }}>
-                {serverStatus === 'connected' && <span style={{ color: '#4ade80' }}>● Connected to server (http://localhost:8000)</span>}
-                {serverStatus === 'starting' && <span style={{ color: '#fbbf24' }}>◌ Starting server...</span>}
-                {serverStatus === 'disconnected' && <span style={{ color: '#f87171' }}>○ Reconnecting...</span>}
+                {isOnline ? (
+                  <span style={{ color: '#4ade80' }}>● Online (Cloud Transliteration Model)</span>
+                ) : (
+                  <span style={{ color: '#94a3b8' }}>○ Offline (using instant offline rules)</span>
+                )}
               </span>
             )}
             <br />
             <span className="muted small">
-              Suggest better spellings for names and words. Auto-starts and connects to the local Python server.
+              Suggest better spellings for names and words using the online transliteration model. Single typed words are sent to the model.
             </span>
           </span>
         </label>

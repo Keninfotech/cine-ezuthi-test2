@@ -281,6 +281,23 @@ class ScriptReader {
     return this.preferredVoiceURI;
   }
 
+  async getLoadedVoices(): Promise<SpeechSynthesisVoice[]> {
+    if (!this.synth) return [];
+    const v = this.synth.getVoices();
+    if (v.length > 0) return v;
+    return new Promise((resolve) => {
+      const done = () => {
+        resolve(this.synth?.getVoices() ?? []);
+      };
+      if (this.synth?.addEventListener) {
+        this.synth.addEventListener('voiceschanged', done, { once: true });
+      } else if (this.synth) {
+        this.synth.onvoiceschanged = done;
+      }
+      setTimeout(done, 1000);
+    });
+  }
+
   getAllVoices(): SpeechSynthesisVoice[] {
     return this.synth?.getVoices() ?? [];
   }
@@ -381,7 +398,7 @@ class ScriptReader {
       return;
     }
 
-    const voices = this.synth.getVoices();
+    const voices = await this.getLoadedVoices();
     const best = findBestVoiceForLang(voices, targetLang);
     if (!best) {
       const langName = LANG_LABEL[targetLang] ?? targetLang;
@@ -516,7 +533,7 @@ class ScriptReader {
       return;
     }
 
-    const voices = this.synth.getVoices();
+    const voices = await this.getLoadedVoices();
     const best = findBestVoiceForLang(voices, targetLang);
     if (!best) {
       const langName = LANG_LABEL[targetLang] ?? targetLang;
@@ -647,7 +664,7 @@ class ScriptReader {
       return;
     }
 
-    const voices = this.synth.getVoices();
+    const voices = await this.getLoadedVoices();
     const best = findBestVoiceForLang(voices, targetLang);
     if (!best) {
       const langName = LANG_LABEL[targetLang] ?? targetLang;
@@ -726,7 +743,7 @@ class ScriptReader {
       return;
     }
 
-    const voices = this.synth.getVoices();
+    const voices = await this.getLoadedVoices();
     const best = findBestVoiceForLang(voices, targetLang);
     if (!best) {
       const langName = LANG_LABEL[targetLang] ?? targetLang;

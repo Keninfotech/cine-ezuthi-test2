@@ -147,7 +147,7 @@ export async function listMedia(scriptId: string) {
 export const DEFAULT_SETTINGS: Settings = {
   onlineRecognition: 'ask',
   transliterate: true,
-  onlineSuggestions: false,
+  onlineSuggestions: true,
   autoCommitMs: 900,
   penOnly: false,
   calibration: DEFAULT_CALIBRATION,

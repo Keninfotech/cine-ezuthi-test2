@@ -15,9 +15,8 @@ const gcode = (c: string) => (c.startsWith('en') ? 'en' : c);
  */
 function proxyBase(): string {
   const env = (import.meta.env?.VITE_XLIT_URL as string | undefined)?.trim();
-  if (env) return env.replace(/\/+$/, '');
-  if (typeof location !== 'undefined' && location.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
-    return 'http://127.0.0.1:8000';
+  if (env && !env.includes('localhost:8000') && !env.includes('127.0.0.1:8000')) {
+    return env.replace(/\/+$/, '');
   }
   return '';
 }

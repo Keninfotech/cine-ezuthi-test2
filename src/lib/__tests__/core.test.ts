@@ -582,6 +582,36 @@ describe('xlitServer (online spelling suggestions)', () => {
     vi.unstubAllGlobals();
     setServerUrlForTest(undefined);
   });
+
+  test('calls Google Input Tools cloud model when no custom server URL is configured', async () => {
+    clearXlitCache();
+    setServerUrlForTest(undefined);
+    let calledUrl = '';
+    const mockFetch = vi.fn().mockImplementation(async (url: string) => {
+      calledUrl = url;
+      return {
+        ok: true,
+        json: async () => [
+          'SUCCESS',
+          [
+            [
+              'namaskara',
+              ['ನಮಸ್ಕಾರ', 'ನಮಸ್ಕರ', 'ನಮಸ್ಕಾರಾ'],
+              [],
+              {},
+            ],
+          ],
+        ],
+      };
+    });
+    vi.stubGlobal('fetch', mockFetch);
+
+    const candidates = await suggestSpellings('namaskara', 'kn');
+    expect(candidates).toEqual(['ನಮಸ್ಕಾರ', 'ನಮಸ್ಕರ', 'ನಮಸ್ಕಾರಾ']);
+    expect(calledUrl).toContain('https://inputtools.google.com/request?text=namaskara&itc=kn-t-i0-und');
+
+    vi.unstubAllGlobals();
+  });
 });
 
 describe('personal dictionary (IndexedDB)', () => {
