@@ -4,6 +4,12 @@
    ========================================================================== */
 
 :root {
+  /* Device safe areas (iPhone notch / home bar, Android gesture bar, landscape cut-outs).
+     These were referenced throughout but never defined, so insets were always 0. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
   /* Editorial & Film Studio Palette */
   --bg-app: #14151D;
   /* Deep midnight application background */
@@ -3471,3 +3477,44 @@ button.big {
     display: none !important;
   }
 }
+
+/* ---------------- Cross-platform fixes ---------------- */
+/* iOS Safari zooms the page when a form control with font-size < 16px is focused */
+@supports (-webkit-touch-callout: none) {
+  input, select, textarea, .input { font-size: max(16px, 1em); }
+}
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+button, a, [role="button"] { -webkit-tap-highlight-color: transparent; }
+
+/* ---------------- Voice & Translate ---------------- */
+.dict-wrap { position: relative; display: inline-flex; align-items: center; gap: 2px; }
+.mic-btn.on, .elbar .mic-btn.on { color: #fff !important; background: #b3261e !important; border-color: #b3261e !important; animation: micpulse 1.2s ease-in-out infinite; }
+@keyframes micpulse { 50% { box-shadow: 0 0 0 6px rgba(179, 38, 30, 0.25); } }
+@media (prefers-reduced-motion: reduce) { .mic-btn.on { animation: none; } }
+.mic-lang { font-size: 11px !important; padding: 3px 6px !important; color: var(--muted) !important; }
+.dict-pop {
+  position: fixed; z-index: 60; top: calc(110px + var(--safe-top)); right: max(12px, var(--safe-right));
+  width: min(320px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 10px;
+  background: var(--bg-surface, #1e2130); border: 1px solid var(--line); border-radius: 10px; padding: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); white-space: normal;
+}
+.dict-pop label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.dict-pop label.row { flex-direction: row; align-items: center; gap: 8px; }
+.dict-live, .dict-err {
+  position: fixed; z-index: 55; left: 50%; transform: translateX(-50%);
+  bottom: calc(52px + var(--safe-bottom)); max-width: min(640px, calc(100vw - 24px));
+  padding: 8px 14px; border-radius: 18px; font-size: 14px; white-space: normal; text-align: center;
+}
+.dict-live { background: rgba(20, 21, 29, 0.92); color: var(--fg); border: 1px solid #b3261e; }
+.dict-err { background: #3a1614; color: #ffd8d4; border: 1px solid #b3261e; bottom: calc(96px + var(--safe-bottom)); cursor: pointer; }
+.ladder-voicebar { display: flex; gap: 8px; align-items: center; justify-content: flex-end; padding: 8px max(16px, var(--safe-right)) 0 max(16px, var(--safe-left)); flex-wrap: wrap; }
+.ladder-voicebar button { min-height: 32px; }
+.vt-dialog .vt-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.vt-dialog section { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.vt-dialog .vt-head { display: flex; gap: 8px; align-items: center; }
+.vt-dialog .vt-head select { flex: 1; min-width: 0; }
+.vt-dialog .vt-text { width: 100%; min-height: 140px; resize: vertical; box-sizing: border-box; font-size: 16px; line-height: 1.6; }
+.vt-dialog .vt-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.vt-note { background: rgba(255, 196, 0, 0.08); border: 1px solid rgba(255, 196, 0, 0.3); padding: 8px 10px; border-radius: 8px; font-size: 13px; }
+@media (max-width: 720px) { .vt-dialog .vt-cols { grid-template-columns: 1fr; } }
+@media (pointer: coarse) { .vt-dialog button, .ladder-voicebar button, .dict-wrap button { min-height: 44px; } }

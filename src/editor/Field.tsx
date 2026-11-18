@@ -6,6 +6,7 @@ import { suggestSpellings, isXlitConfigured } from '../lib/xlitServer';
 import { setUserWord } from '../lib/db';
 import { canApplySuggestion, applySuggestion } from '../lib/fieldSuggestion';
 import { scriptReader } from '../lib/tts';
+import { convertAll, convertBeforeBoundary } from '../lib/translitInput';
 
 const BOUNDARY = /[\s.,!?;:)\]"'\-—]/;
 
@@ -60,6 +61,8 @@ export function Field(p: Props) {
   const activeConvRef = useRef<{ id: string; orig: string; conv: string; start: number; boundary: string; caret: number; reqId: number } | null>(null);
   /** caret to restore right after React writes a changed value (before the next keystroke) */
   const pendingCaret = useRef<number | null>(null);
+  /** true while a soft-keyboard IME is composing a word — never rewrite the value then */
+  const composingRef = useRef(false);
 
   // auto-grow + caret restore
   useLayoutEffect(() => {
@@ -224,7 +227,8 @@ export function Field(p: Props) {
     let caret = e.target.selectionStart;
     const lang = ctx.lang;
     // transliterate the word just finished when a boundary character is typed
-    if (ctx.translit && canTransliterate(lang) && caret > 1 && v.length > p.value.length) {
+    const composing = (e.nativeEvent as InputEvent).isComposing || composingRef.current;
+    if (ctx.translit && canTransliterate(lang) && !composing && caret > 1 && v.length > p.value.length) {
       const typed = v[caret - 1];
       if (BOUNDARY.test(typed)) {
         const before = v.slice(0, caret - 1);
@@ -247,8 +251,81 @@ export function Field(p: Props) {
     requestAnimationFrame(track);
   };
 
+  /** Backspace straight after an auto-conversion restores what was typed (e.g. "please") */
+  const tryUndoConversion = (): boolean => {
+    const t = el.current;
+    if (!t || !lastConversion || lastConversion.id !== p.id) return false;
+    if (t.selectionStart !== t.selectionEnd || t.selectionStart !== lastConversion.at) return false;
+    const lc = lastConversion;
+    const s = lc.at - lc.converted.length;
+    if (t.value.slice(s, lc.at) !== lc.converted) return false;
+    const v = t.value.slice(0, s) + lc.original + t.value.slice(lc.at);
+    pendingCaret.current = s + lc.original.length;
+    keptEnglish = { id: p.id, at: s + lc.original.length };
+    p.onChange(v);
+    lastConversion = null;
+    setChip(null);
+    activeConvRef.current = null;
+    return true;
+  };
+  const afterComposition = () => {
+    const t = el.current;
+    if (!t || document.activeElement !== t || !ctx.translit) return;
+    const r = convertBeforeBoundary(t.value, t.selectionStart, ctx.lang, (w, before) => shouldSkip(w, before, p.translitSkip));
+    if (!r) return;
+    pendingCaret.current = r.caret;
+    lastConversion = { id: p.id, at: r.caret, original: r.original, converted: r.converted + t.value[t.selectionStart - 1] };
+    p.onChange(r.value);
+  };
+  const afterCompositionRef = useRef(afterComposition);
+  afterCompositionRef.current = afterComposition;
+  const undoRef = useRef(tryUndoConversion);
+  undoRef.current = tryUndoConversion;
+
+  // Soft keyboards (Android Gboard/SwiftKey, some iOS) send keydown "Unidentified",
+  // so also listen to the standard beforeinput event for backspace.
+  useEffect(() => {
+    const t = el.current!;
+    const onBefore = (ev: InputEvent) => {
+      if (ev.inputType === 'deleteContentBackward' && !ev.isComposing && undoRef.current()) ev.preventDefault();
+    };
+    const onStart = () => (composingRef.current = true);
+    const onEnd = () => {
+      composingRef.current = false;
+      // some keyboards (Samsung, iOS) commit "word " as one composition — convert it now
+      requestAnimationFrame(() => afterCompositionRef.current());
+    };
+    t.addEventListener('beforeinput', onBefore);
+    t.addEventListener('compositionstart', onStart);
+    t.addEventListener('compositionend', onEnd);
+    return () => {
+      t.removeEventListener('beforeinput', onBefore);
+      t.removeEventListener('compositionstart', onStart);
+      t.removeEventListener('compositionend', onEnd);
+    };
+  }, []);
+
+  const onPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    if (!ctx.translit || !canTransliterate(ctx.lang)) return;
+    const text = e.clipboardData.getData('text/plain');
+    if (!text || !/[A-Za-z]/.test(text)) return;
+    const conv = convertAll(text, ctx.lang, (w) => w.length > 1 && w === w.toUpperCase());
+    if (conv === text) return;
+    e.preventDefault();
+    const t = e.currentTarget;
+    const a = t.selectionStart;
+    const b = t.selectionEnd;
+    const v = t.value.slice(0, a) + conv + t.value.slice(b);
+    pendingCaret.current = a + conv.length;
+    lastConversion = { id: p.id, at: a + conv.length, original: text, converted: conv };
+    p.onChange(v);
+    refreshSuggestions(v);
+    requestAnimationFrame(track);
+  };
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     const t = el.current!;
+    const imeKey = e.nativeEvent.isComposing || e.keyCode === 229 || e.key === 'Unidentified';
     if (chip) {
       if (e.altKey && !e.ctrlKey && !e.metaKey) {
         if (e.key === '1' || e.code === 'Digit1') {
@@ -311,21 +388,14 @@ export function Field(p: Props) {
         return;
       }
     }
-    // Backspace straight after an auto-conversion restores what was typed (e.g. "please")
-    if (e.key === 'Backspace' && lastConversion && lastConversion.id === p.id && t.selectionStart === t.selectionEnd && t.selectionStart === lastConversion.at) {
-      const lc = lastConversion;
-      const s = lc.at - lc.converted.length;
-      if (p.value.slice(s, lc.at) === lc.converted) {
-        e.preventDefault();
-        const v = p.value.slice(0, s) + lc.original + p.value.slice(lc.at);
-        pendingCaret.current = s + lc.original.length;
-        keptEnglish = { id: p.id, at: s + lc.original.length };
-        p.onChange(v);
-        lastConversion = null;
-        setChip(null);
-        activeConvRef.current = null;
-        return;
-      }
+    if (e.key === 'Backspace' && tryUndoConversion()) {
+      e.preventDefault();
+      return;
+    }
+    if (imeKey) {
+      // soft keyboard: the value change (handleChange / beforeinput) does the work
+      p.onKeyDown?.(e, t, accept);
+      return;
     }
     if (e.key !== 'Backspace') lastConversion = null;
     // flush pending transliteration on Enter
@@ -333,13 +403,13 @@ export function Field(p: Props) {
     if (e.key !== 'Enter' && e.key !== 'Backspace') keptEnglish = null;
     if (e.key === 'Enter' && ctx.translit && canTransliterate(ctx.lang) && !kept) {
       const caret = t.selectionStart;
-      const before = p.value.slice(0, caret);
+      const before = t.value.slice(0, caret);
       const m = before.match(/[A-Za-z^]+$/);
       if (m && !shouldSkip(m[0], before, p.translitSkip)) {
         const conv = transliterateWord(m[0], ctx.lang);
         if (conv !== m[0]) {
           const s = caret - m[0].length;
-          const v = p.value.slice(0, s) + conv + p.value.slice(caret);
+          const v = t.value.slice(0, s) + conv + t.value.slice(caret);
           t.value = v;
           t.setSelectionRange(s + conv.length, s + conv.length);
           p.onChange(v);
@@ -372,6 +442,7 @@ export function Field(p: Props) {
         data-writing-tools="false"
         onChange={handleChange}
         onKeyDown={onKeyDown}
+        onPaste={onPaste}
         onFocus={() => {
           setFocused(true);
           track();

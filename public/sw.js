@@ -1,9 +1,21 @@
 // Cine Ezhuthu offline service worker: app shell + bundled fonts are cached so the app opens with no network.
-const CACHE = 'cine-ezhuthu-v2-ipad';
+const CACHE = 'cine-ezhuthu-v3';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png'];
 
+// Precache the shell AND the hashed JS/CSS bundles referenced by index.html. Before, the bundles
+// were only cached lazily, so a phone that installed the app and went offline straight away
+// got a blank screen.
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil((async () => {
+    const c = await caches.open(CACHE);
+    await c.addAll(SHELL);
+    try {
+      const html = await (await fetch('./index.html', { cache: 'no-store' })).text();
+      const assets = [...html.matchAll(/(?:src|href)="([^"]+\.(?:js|css|woff2?|png|svg))"/g)].map((m) => m[1]);
+      await c.addAll([...new Set(assets)].filter((u) => !/^https?:/.test(u)));
+    } catch {}
+    await self.skipWaiting();
+  })());
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));

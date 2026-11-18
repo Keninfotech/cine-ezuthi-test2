@@ -54,6 +54,7 @@ export function HandwritingPad({ onClose }: { onClose: () => void }) {
   strokesRef.current = strokes;
   const speech = useRef<InstanceType<SpeechCtor> | null>(null);
   const areaRef = useRef<HTMLDivElement>(null);
+  const recognizeRef = useRef<(() => void) | null>(null);
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
@@ -61,9 +62,9 @@ export function HandwritingPad({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     const handleOnline = () => {
       setIsOnline(true);
-      if (strokesRef.current.length > 0) {
-        recognize();
-      }
+      // use the latest recognize (the effect below registers once; a direct call would
+      // capture the first render's language/settings)
+      if (strokesRef.current.length > 0) recognizeRef.current?.();
     };
     const handleOffline = () => setIsOnline(false);
     window.addEventListener('online', handleOnline);
@@ -227,6 +228,7 @@ export function HandwritingPad({ onClose }: { onClose: () => void }) {
   const langs: Lang[] = ctx.lang === 'en' ? ['en', 'ml', 'ta', 'te', 'kn', 'hi', 'or'] : [ctx.lang, 'en'];
   const isLeftHanded = settings.handPreference === 'left';
 
+  recognizeRef.current = () => void recognize();
   return (
     <div className={'pad' + (isLeftHanded ? ' pad-lefty' : '')} role="region" aria-label="Handwriting pad">
       <div className="pad-bar">

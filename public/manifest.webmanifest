@@ -1,13 +1,15 @@
 {
   "name": "Cine Ezhuthu",
   "short_name": "Cine Ezhuthu",
-  "description": "Handwritten Malayalam & Tamil screenplays",
+  "description": "Write screenplays in Indian languages by hand, voice or phonetic typing",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#14151D",
   "theme_color": "#14151D",
+  "categories": ["productivity", "entertainment"],
+  "id": "./",
   "icons": [
     { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" },
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },

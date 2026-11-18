@@ -19,8 +19,14 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testMatch: /app\.spec\.ts/,
+      testMatch: /(app|voice)\.spec\.ts/,
       use: { ...devices['Desktop Chrome'], viewport: { width: 1194, height: 834 } },
+    },
+    {
+      // Safari engine (iPhone / iPad / Mac) for voice, translate and soft-keyboard typing
+      name: 'webkit-voice',
+      testMatch: /voice\.spec\.ts/,
+      use: { browserName: 'webkit' },
     },
     {
       name: 'webkit-ipad-pro-11',

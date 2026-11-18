@@ -25,6 +25,14 @@ interface Table {
   keepInitialCaps?: string[];
   /** consonant tokens that change form after a virama (Odia y → ୟ) */
   postVirama?: Record<string, string>;
+  /** consonant tokens with a different output between two vowels (ML kadal → കടൽ, kochi → കൊച്ചി) */
+  medial?: Record<string, string>;
+  /** output for "c" before e/i/y (cinema → സിനിമ) */
+  softC?: string;
+  /** vowel tokens that become long when they end a word after a consonant (TA enge → எங்கே) */
+  longFinal?: Record<string, string>;
+  /** word-level override for a final consonant (ML plural -gal/-kal → ൾ) */
+  finalByWord?: (word: string, tok: string) => string | undefined;
 }
 
 const NASAL_BEFORE = /^[kgcjtdpbsf]/i;
@@ -47,17 +55,20 @@ const ML: Table = {
     'R^': ['ഋ', 'ൃ'],
   },
   consonants: {
-    k: 'ക', kh: 'ഖ', g: 'ഗ', gh: 'ഘ', ng: 'ങ', nk: 'ങ്ക',
+    k: 'ക', kh: 'ഖ', g: 'ഗ', gh: 'ഘ', ng: 'ങ്ങ', nk: 'ങ്ക', nch: 'ഞ്ച',
     ch: 'ച', chh: 'ഛ', c: 'ക', j: 'ജ', jh: 'ഝ', nj: 'ഞ',
     T: 'ട', Th: 'ഠ', D: 'ഡ', Dh: 'ഢ', N: 'ണ',
     t: 'ട', tt: 'ട്ട', th: 'ത', d: 'ദ', dh: 'ധ', n: 'ന',
-    nt: 'ന്റ', nd: 'ണ്ട', nth: 'ന്ത', ndh: 'ന്ധ',
+    nt: 'ന്റ', nd: 'ണ്ട', nth: 'ന്ത', ndh: 'ന്ധ', ndr: 'ന്ദ്ര',
     p: 'പ', ph: 'ഫ', f: 'ഫ', b: 'ബ', bh: 'ഭ', m: 'മ',
     y: 'യ', r: 'ര', R: 'റ', l: 'ല', L: 'ള', v: 'വ', w: 'വ',
     sh: 'ശ', S: 'ശ', Sh: 'ഷ', s: 'സ', h: 'ഹ', zh: 'ഴ',
-    x: 'ക്സ', q: 'ക്യ', z: 'സ', ksh: 'ക്ഷ',
+    x: 'ക്സ', q: 'ക്യ', z: 'സ', ksh: 'ക്ഷ', shn: 'ഷ്ണ',
   },
   finals: { n: 'ൻ', l: 'ൽ', r: 'ർ', L: 'ൾ', N: 'ൺ', m: 'ം', R: 'ർ' },
+  medial: { d: 'ട', ch: 'ച്ച', nj: 'ഞ്ഞ' },
+  softC: 'സ',
+  finalByWord: (w, tok) => (tok === 'l' && /^[a-z]{2,}(ng|g|k)al$/i.test(w) ? 'ൾ' : undefined),
 };
 
 const TA: Table = {
@@ -80,14 +91,17 @@ const TA: Table = {
     k: 'க', g: 'க', kh: 'க', gh: 'க', c: 'க', q: 'க',
     ng: 'ங்க', nk: 'ங்க',
     ch: 'ச', s: 'ச', j: 'ஜ', nj: 'ஞ்ச', nch: 'ஞ்ச',
-    t: 'ட', T: 'ட', d: 'ட', D: 'ட', tt: 'ட்ட', N: 'ண',
-    th: 'த', dh: 'த', n: 'ன', nn: 'ன்ன', nth: 'ந்த', nd: 'ந்த', ndh: 'ந்த', ndr: 'ன்ற', nr: 'ன்ற',
+    t: 'ட', T: 'ட', d: 'ட', D: 'ட', tt: 'ட்ட', N: 'ண', nD: 'ண்ட',
+    th: 'த', dh: 'த', n: 'ன', nn: 'ன்ன', nth: 'ந்த', nd: 'ண்ட', ndh: 'ந்த', ndr: 'ன்ற', nr: 'ன்ற',
     p: 'ப', b: 'ப', f: 'ஃப', ph: 'ஃப', bh: 'ப', m: 'ம',
     y: 'ய', r: 'ர', R: 'ற', rr: 'ற்ற', tr: 'ற்ற', l: 'ல', L: 'ள', zh: 'ழ',
     v: 'வ', w: 'வ', sh: 'ஷ', Sh: 'ஷ', S: 'ஸ', h: 'ஹ', x: 'க்ஸ', z: 'ஸ', ksh: 'க்ஷ',
   },
   finals: {},
   initials: { n: 'ந', nn: 'ந' },
+  medial: { ch: 'ச்ச' },
+  softC: 'ச',
+  longFinal: { e: 'ே', o: 'ோ' },
 };
 
 const TE: Table = {
@@ -401,6 +415,82 @@ export const COMMON_WORDS: Partial<Record<Lang, Record<string, string>>> = {
     ramu: 'రాము',
   },
   ta: {
+    vendaam: 'வேண்டாம்',
+    venaam: 'வேணாம்',
+    venum: 'வேணும்',
+    aachu: 'ஆச்சு',
+    enge: 'எங்கே',
+    inge: 'இங்கே',
+    ange: 'அங்கே',
+    po: 'போ',
+    vaa: 'வா',
+    podaa: 'போடா',
+    poda: 'போடா',
+    vaada: 'வாடா',
+    enna: 'என்ன',
+    yen: 'ஏன்',
+    epdi: 'எப்படி',
+    enakku: 'எனக்கு',
+    unakku: 'உனக்கு',
+    naan: 'நான்',
+    nee: 'நீ',
+    neenga: 'நீங்க',
+    avan: 'அவன்',
+    aval: 'அவள்',
+    avanga: 'அவங்க',
+    naanga: 'நாங்க',
+    naama: 'நாம',
+    amaam: 'ஆமாம்',
+    sari: 'சரி',
+    ippo: 'இப்போ',
+    appo: 'அப்போ',
+    inniki: 'இன்னிக்கு',
+    innikku: 'இன்னிக்கு',
+    naalaikku: 'நாளைக்கு',
+    nethu: 'நேத்து',
+    raathiri: 'ராத்திரி',
+    pesu: 'பேசு',
+    pechu: 'பேச்சு',
+    paaru: 'பாரு',
+    sollu: 'சொல்லு',
+    theriyum: 'தெரியும்',
+    theriyaadhu: 'தெரியாது',
+    puriyudhu: 'புரியுது',
+    machan: 'மச்சான்',
+    machi: 'மச்சி',
+    thalaivaa: 'தலைவா',
+    kanna: 'கண்ணா',
+    sir: 'சார்',
+    saar: 'சார்',
+    cinema: 'சினிமா',
+    scene: 'சீன்',
+    car: 'கார்',
+    bus: 'பஸ்',
+    phone: 'போன்',
+    mobile: 'மொபைல்',
+    camera: 'கேமரா',
+    police: 'போலீஸ்',
+    doctor: 'டாக்டர்',
+    hospital: 'ஹாஸ்பிட்டல்',
+    school: 'ஸ்கூல்',
+    college: 'காலேஜ்',
+    office: 'ஆபீஸ்',
+    room: 'ரூம்',
+    road: 'ரோடு',
+    hotel: 'ஹோட்டல்',
+    tea: 'டீ',
+    coffee: 'காபி',
+    ok: 'ஓகே',
+    okay: 'ஓகே',
+    sorry: 'சாரி',
+    thanks: 'தேங்க்ஸ்',
+    please: 'ப்ளீஸ்',
+    hello: 'ஹலோ',
+    hi: 'ஹாய்',
+    bye: 'பை',
+    time: 'டைம்',
+    love: 'லவ்',
+    friend: 'ஃப்ரெண்ட்',
     dheena: 'தீனா',
     srividhya: 'ஸ்ரீவித்யா',
     sri: 'ஸ்ரீ',
@@ -465,6 +555,91 @@ export const COMMON_WORDS: Partial<Record<Lang, Record<string, string>>> = {
     ramu: 'ରାମୁ',
   },
   ml: {
+    odi: 'ഓടി',
+    sundari: 'സുന്ദരി',
+    sundaram: 'സുന്ദരം',
+    pokunnu: 'പോകുന്നു',
+    chechi: 'ചേച്ചി',
+    chetta: 'ചേട്ടാ',
+    chettan: 'ചേട്ടൻ',
+    paranju: 'പറഞ്ഞു',
+    parayu: 'പറയൂ',
+    krishnan: 'കൃഷ്ണൻ',
+    krishna: 'കൃഷ്ണ',
+    thengu: 'തെങ്ങ്',
+    anchu: 'അഞ്ച്',
+    enikku: 'എനിക്ക്',
+    ninakku: 'നിനക്ക്',
+    alle: 'അല്ലേ',
+    aano: 'ആണോ',
+    aanu: 'ആണ്',
+    illa: 'ഇല്ല',
+    venda: 'വേണ്ട',
+    venam: 'വേണം',
+    pokam: 'പോകാം',
+    poda: 'പോടാ',
+    podi: 'പോടീ',
+    vaa: 'വാ',
+    vaada: 'വാടാ',
+    mole: 'മോളേ',
+    mone: 'മോനേ',
+    achan: 'അച്ഛൻ',
+    acchan: 'അച്ഛൻ',
+    ammachi: 'അമ്മച്ചി',
+    ente: 'എന്റെ',
+    avalude: 'അവളുടെ',
+    avante: 'അവന്റെ',
+    ningal: 'നിങ്ങൾ',
+    njangal: 'ഞങ്ങൾ',
+    nammal: 'നമ്മൾ',
+    avar: 'അവർ',
+    avaru: 'അവര്',
+    sheri: 'ശരി',
+    shari: 'ശരി',
+    kollam: 'കൊള്ളാം',
+    pinne: 'പിന്നെ',
+    ippo: 'ഇപ്പോ',
+    ippol: 'ഇപ്പോൾ',
+    appol: 'അപ്പോൾ',
+    nale: 'നാളെ',
+    innu: 'ഇന്ന്',
+    innale: 'ഇന്നലെ',
+    raathri: 'രാത്രി',
+    rathri: 'രാത്രി',
+    pakal: 'പകൽ',
+    veettil: 'വീട്ടിൽ',
+    sir: 'സാർ',
+    saar: 'സാർ',
+    cinema: 'സിനിമ',
+    scene: 'സീൻ',
+    car: 'കാർ',
+    bus: 'ബസ്',
+    phone: 'ഫോൺ',
+    mobile: 'മൊബൈൽ',
+    camera: 'ക്യാമറ',
+    police: 'പോലീസ്',
+    doctor: 'ഡോക്ടർ',
+    hospital: 'ഹോസ്പിറ്റൽ',
+    school: 'സ്കൂൾ',
+    college: 'കോളേജ്',
+    office: 'ഓഫീസ്',
+    room: 'റൂം',
+    road: 'റോഡ്',
+    station: 'സ്റ്റേഷൻ',
+    hotel: 'ഹോട്ടൽ',
+    tea: 'ടീ',
+    coffee: 'കോഫി',
+    ok: 'ഓക്കേ',
+    okay: 'ഓക്കേ',
+    sorry: 'സോറി',
+    thanks: 'താങ്ക്സ്',
+    please: 'പ്ലീസ്',
+    hello: 'ഹലോ',
+    hi: 'ഹായ്',
+    bye: 'ബൈ',
+    time: 'ടൈം',
+    love: 'ലവ്',
+    friend: 'ഫ്രണ്ട്',
     malayalam: 'മലയാളം',
     keralam: 'കേരളം',
     namaskaram: 'നമസ്കാരം',
@@ -554,10 +729,12 @@ export function transliterateWord(word: string, lang: Lang): string {
   let i = 0;
   let prevCons: string | null = null; // latin token of pending consonant
   let atWordStart = true;
+  let prevWasVowel = false;
+  const fullWord = word;
 
   const flushFinal = () => {
     if (prevCons === null) return;
-    const fin = t.finals[prevCons];
+    const fin = t.finalByWord?.(fullWord, prevCons) ?? t.finals[prevCons];
     if (fin) {
       // replace the consonant just emitted by its final (chillu / anusvara) form
       const emitted = consonantOut(prevCons, false);
@@ -578,6 +755,7 @@ export function transliterateWord(word: string, lang: Lang): string {
       out += ch;
       i++;
       atWordStart = true;
+      prevWasVowel = false;
       continue;
     }
     // explicit anusvara (capital M), e.g. saMskruta
@@ -596,9 +774,12 @@ export function transliterateWord(word: string, lang: Lang): string {
       for (const tok of cands) {
         if (t.vowels[tok]) {
           const [ind, sign] = t.vowels[tok];
-          const longA = tok === 'a' && t.finalALong && prevCons !== null && i + len === word.length;
-          out += prevCons !== null ? (longA ? t.vowels.aa[1] : sign) : ind;
+          const atEnd = i + len === word.length;
+          const longA = tok === 'a' && t.finalALong && prevCons !== null && atEnd;
+          const longEnd = prevCons !== null && atEnd ? t.longFinal?.[tok] : undefined;
+          out += prevCons !== null ? (longA ? t.vowels.aa[1] : longEnd ?? sign) : ind;
           prevCons = null;
+          prevWasVowel = true;
           matched = true;
         } else if (t.consonants[tok]) {
           if (
@@ -606,10 +787,17 @@ export function transliterateWord(word: string, lang: Lang): string {
             (tok === 'n' || tok === 'm') && NASAL_BEFORE.test(word.slice(i + len))
           ) {
             out += t.anusvara; // mundina → ಮುಂದಿನ
+            prevWasVowel = false;
           } else {
             if (prevCons !== null) out += t.virama;
-            out += (prevCons !== null && t.postVirama?.[tok]) || consonantOut(tok, atWordStart);
+            const nextCh = word[i + len] ?? '';
+            const nextVowel = /[aeiouAEIOU]/.test(nextCh);
+            let o = (prevCons !== null && t.postVirama?.[tok]) || consonantOut(tok, atWordStart);
+            if (tok === 'c' && t.softC && /[eiy]/i.test(nextCh)) o = t.softC;
+            else if (prevWasVowel && nextVowel && t.medial?.[tok]) o = t.medial[tok];
+            out += o;
             prevCons = tok;
+            prevWasVowel = false;
           }
           matched = true;
         }

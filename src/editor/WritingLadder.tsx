@@ -1,7 +1,30 @@
 import { useState } from 'react';
 import type { IdeaData, KeyMoment, LoglineTemplate, Script, StoryData, SynopsisData, TreatmentData, TreatmentScene, WritingStage } from '../lib/types';
 import { uid } from '../lib/types';
-import { canTransliterate, transliterateWord } from '../lib/translit';
+import { canTransliterate } from '../lib/translit';
+import { convertBeforeBoundary, convertTrailing } from '../lib/translitInput';
+import type { Lang } from '../lib/types';
+
+/** current transliteration settings for the prose stages (set by WritingLadder each render) */
+const TL: { on: boolean; lang: Lang } = { on: false, lang: 'en' };
+
+/**
+ * onChange helper: returns the field value, transliterating the word just finished.
+ * Driven by the input value, so it works with Android/iOS soft keyboards (which
+ * report keydown as "Unidentified") as well as hardware keyboards.
+ */
+function tl(e: React.ChangeEvent<HTMLTextAreaElement | HTMLInputElement>): string {
+  const el = e.target;
+  const v = el.value;
+  if (!TL.on || (e.nativeEvent as InputEvent).isComposing) return v;
+  const caret = el.selectionStart ?? v.length;
+  const r = convertBeforeBoundary(v, caret, TL.lang);
+  if (!r) return v;
+  requestAnimationFrame(() => {
+    if (document.activeElement === el) el.setSelectionRange(r.caret, r.caret);
+  });
+  return r.value;
+}
 import { LANG_EXAMPLES } from '../lib/langExamples';
 
 const GENRES = [
@@ -34,24 +57,13 @@ export function WritingLadder({
   onSelectStage,
   onConvertToScreenplay,
 }: WritingLadderProps) {
-  // Transliterate on space helper for prose fields
+  TL.on = translit && canTransliterate(script.language);
+  TL.lang = script.language;
+  // Enter in single-line inputs and blur don't insert a boundary, so flush the last word here
   const handleTranslitKey = (e: React.KeyboardEvent<HTMLTextAreaElement | HTMLInputElement>, setter: (val: string) => void, curVal: string) => {
-    if (!translit || !canTransliterate(script.language)) return;
-    if (e.key === ' ' || e.key === 'Enter') {
-      const el = e.currentTarget;
-      const pos = el.selectionStart ?? curVal.length;
-      const textBefore = curVal.slice(0, pos);
-      const match = textBefore.match(/([a-zA-Z^]+)$/);
-      if (match) {
-        const latin = match[1];
-        const indic = transliterateWord(latin, script.language);
-        if (indic !== latin) {
-          e.preventDefault();
-          const next = textBefore.slice(0, match.index) + indic + (e.key === 'Enter' ? '\n' : ' ') + curVal.slice(pos);
-          setter(next);
-        }
-      }
-    }
+    if (!TL.on || e.key !== 'Enter' || e.nativeEvent.isComposing || e.currentTarget.tagName !== 'INPUT') return;
+    const r = convertTrailing(curVal, e.currentTarget.selectionStart ?? curVal.length, script.language);
+    if (r) setter(r.value);
   };
 
   if (stage === 'idea') {
@@ -153,7 +165,7 @@ function IdeaStage({
           rows={3}
           value={idea.seed}
           placeholder={ex.seedExample}
-          onChange={(e) => setIdea({ seed: e.target.value })}
+          onChange={(e) => setIdea({ seed: tl(e) })}
           onKeyDown={(e) => onKey(e, (v) => setIdea({ seed: v }), idea.seed)}
         />
 
@@ -185,7 +197,7 @@ function IdeaStage({
               className="input"
               placeholder={ex.logline.protagonist}
               value={idea.logline.protagonist}
-              onChange={(e) => setLogline('protagonist', e.target.value)}
+              onChange={(e) => setLogline('protagonist', tl(e))}
               onKeyDown={(e) => onKey(e, (v) => setLogline('protagonist', v), idea.logline.protagonist)}
             />
           </label>
@@ -195,7 +207,7 @@ function IdeaStage({
               className="input"
               placeholder={ex.logline.incitingIncident}
               value={idea.logline.incitingIncident}
-              onChange={(e) => setLogline('incitingIncident', e.target.value)}
+              onChange={(e) => setLogline('incitingIncident', tl(e))}
               onKeyDown={(e) => onKey(e, (v) => setLogline('incitingIncident', v), idea.logline.incitingIncident)}
             />
           </label>
@@ -205,7 +217,7 @@ function IdeaStage({
               className="input"
               placeholder={ex.logline.goal}
               value={idea.logline.goal}
-              onChange={(e) => setLogline('goal', e.target.value)}
+              onChange={(e) => setLogline('goal', tl(e))}
               onKeyDown={(e) => onKey(e, (v) => setLogline('goal', v), idea.logline.goal)}
             />
           </label>
@@ -215,7 +227,7 @@ function IdeaStage({
               className="input"
               placeholder={ex.logline.conflict}
               value={idea.logline.conflict}
-              onChange={(e) => setLogline('conflict', e.target.value)}
+              onChange={(e) => setLogline('conflict', tl(e))}
               onKeyDown={(e) => onKey(e, (v) => setLogline('conflict', v), idea.logline.conflict)}
             />
           </label>
@@ -299,7 +311,7 @@ function StoryStage({
             rows={22}
             value={story.prose}
             placeholder={ex.storyPlaceholder}
-            onChange={(e) => setStory({ prose: e.target.value })}
+            onChange={(e) => setStory({ prose: tl(e) })}
             onKeyDown={(e) => onKey(e, (v) => setStory({ prose: v }), story.prose)}
           />
         </div>
@@ -320,7 +332,7 @@ function StoryStage({
                   className="input"
                   placeholder={ex.keyMomentTitle}
                   value={newMomentTitle}
-                  onChange={(e) => setNewMomentTitle(e.target.value)}
+                  onChange={(e) => setNewMomentTitle(tl(e))}
                   autoFocus
                 />
                 <textarea
@@ -328,7 +340,7 @@ function StoryStage({
                   rows={2}
                   placeholder={ex.keyMomentNote}
                   value={newMomentNote}
-                  onChange={(e) => setNewMomentNote(e.target.value)}
+                  onChange={(e) => setNewMomentNote(tl(e))}
                 />
                 <button className="primary small" type="submit">Save Moment</button>
               </form>
@@ -462,7 +474,7 @@ function SynopsisStage({
             rows={14}
             value={synopsis.prose}
             placeholder={ex.synopsisPlaceholder}
-            onChange={(e) => setSynopsis({ prose: e.target.value })}
+            onChange={(e) => setSynopsis({ prose: tl(e) })}
             onKeyDown={(e) => onKey(e, (v) => setSynopsis({ prose: v }), synopsis.prose)}
           />
 
@@ -475,7 +487,7 @@ function SynopsisStage({
                   className="input"
                   placeholder={ex.beatSummary}
                   value={b.summary}
-                  onChange={(e) => setBeatSummary(b.id, e.target.value)}
+                  onChange={(e) => setBeatSummary(b.id, tl(e))}
                 />
               </div>
             ))}
@@ -596,7 +608,7 @@ function TreatmentStage({
                 className="input treatment-slug-input"
                 value={sc.slug}
                 placeholder={ex.treatmentSlug}
-                onChange={(e) => updateCard(sc.id, { slug: e.target.value })}
+                onChange={(e) => updateCard(sc.id, { slug: tl(e) })}
                 onKeyDown={(e) => onKey(e, (v) => updateCard(sc.id, { slug: v }), sc.slug)}
               />
               <div className="treatment-order-btns">
@@ -634,7 +646,7 @@ function TreatmentStage({
               rows={3}
               placeholder={ex.treatmentDesc}
               value={sc.description}
-              onChange={(e) => updateCard(sc.id, { description: e.target.value })}
+              onChange={(e) => updateCard(sc.id, { description: tl(e) })}
               onKeyDown={(e) => onKey(e, (v) => updateCard(sc.id, { description: v }), sc.description)}
             />
 
@@ -645,7 +657,7 @@ function TreatmentStage({
                   className="input small"
                   placeholder={ex.treatmentLocation}
                   value={sc.location}
-                  onChange={(e) => updateCard(sc.id, { location: e.target.value })}
+                  onChange={(e) => updateCard(sc.id, { location: tl(e) })}
                 />
               </label>
 
@@ -655,7 +667,7 @@ function TreatmentStage({
                   className="input small"
                   placeholder={ex.treatmentTime}
                   value={sc.time}
-                  onChange={(e) => updateCard(sc.id, { time: e.target.value })}
+                  onChange={(e) => updateCard(sc.id, { time: tl(e) })}
                 />
               </label>
 

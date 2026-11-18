@@ -12,16 +12,29 @@ function startPythonServer() {
     // Already running!
   })
   check.on('error', () => {
-    try {
-      pyProcess = spawn('python', ['server.py'], {
-        stdio: 'inherit',
-      })
-      pyProcess.on('exit', () => {
-        pyProcess = null
-      })
-    } catch (err) {
-      console.warn('Could not auto-start server.py:', err)
+    // Windows ships "python"/"py"; macOS & Linux usually only have "python3".
+    const candidates = process.platform === 'win32' ? ['python', 'py', 'python3'] : ['python3', 'python']
+    const tryNext = (i: number) => {
+      if (i >= candidates.length) {
+        console.warn('[cine] Python not found — online spelling suggestions/translation proxy disabled (the app still works).')
+        return
+      }
+      try {
+        const p = spawn(candidates[i], ['server.py'], { stdio: 'inherit' })
+        // spawn reports a missing binary asynchronously; without this handler Vite would crash
+        p.on('error', () => {
+          pyProcess = null
+          tryNext(i + 1)
+        })
+        p.on('exit', () => {
+          if (pyProcess === p) pyProcess = null
+        })
+        pyProcess = p
+      } catch {
+        tryNext(i + 1)
+      }
     }
+    tryNext(0)
   })
 }
 

@@ -4,69 +4,125 @@ import { adaptTextForSpeech } from './phonetic';
 
 const translationCache = new Map<string, string>();
 
+const TRANSLIT_LANGS = ['ml', 'ta', 'te', 'kn', 'hi', 'or', 'en'];
+
+/** Google codes: "en-GB"/"en-US" → "en"; everything else unchanged. */
+const gcode = (c: string) => (c.startsWith('en') ? 'en' : c);
+
 /**
- * Translates a piece of text from source language to target language.
- * Primary: Google Translate GTX endpoint (free, CORS-enabled, fast).
- * Secondary: Local server /translate proxy if available.
- * Offline Fallback: Phonetic script adaptation.
+ * Optional proxy (server.py /translate). Only used when configured, so the app never
+ * fires a plain-http request from an https page (blocked as mixed content on iOS/Android).
  */
-export async function translateText(text: string, fromLang: Lang, toLang: Lang): Promise<string> {
+function proxyBase(): string {
+  const env = (import.meta.env?.VITE_XLIT_URL as string | undefined)?.trim();
+  if (env) return env.replace(/\/+$/, '');
+  if (typeof location !== 'undefined' && location.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
+    return 'http://127.0.0.1:8000';
+  }
+  return '';
+}
+
+/** Split long text into ≤ max-char pieces on sentence / line boundaries (GET URL limits). */
+function chunks(text: string, max = 1200): string[] {
+  if (text.length <= max) return [text];
+  const out: string[] = [];
+  let cur = '';
+  for (const piece of text.split(/(?<=[.!?।॥\n])/)) {
+    if ((cur + piece).length > max && cur) {
+      out.push(cur);
+      cur = '';
+    }
+    cur += piece;
+    while (cur.length > max) {
+      out.push(cur.slice(0, max));
+      cur = cur.slice(max);
+    }
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+async function fetchJson(url: string, ms: number): Promise<unknown> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), ms);
+  try {
+    const r = await fetch(url, { signal: controller.signal });
+    return r.ok ? await r.json() : null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function onlineTranslate(text: string, sl: string, tl: string): Promise<string | null> {
+  // 1. Google Translate GTX endpoint (CORS-enabled)
+  try {
+    const data = await fetchJson(
+      `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=${tl}&dt=t&q=${encodeURIComponent(text)}`,
+      8000
+    );
+    if (Array.isArray(data) && Array.isArray(data[0])) {
+      const out = (data[0] as unknown[]).map((c) => (Array.isArray(c) ? c[0] ?? '' : '')).join('');
+      if (out.trim()) return out;
+    }
+  } catch {}
+  // 2. Optional local / self-hosted proxy
+  const base = proxyBase();
+  if (base) {
+    try {
+      const data = (await fetchJson(`${base}/translate?sl=${sl}&tl=${tl}&q=${encodeURIComponent(text)}`, 5000)) as {
+        translated?: string;
+      } | null;
+      if (data && typeof data.translated === 'string' && data.translated.trim()) return data.translated;
+    } catch {}
+  }
+  return null;
+}
+
+export interface TranslationResult {
+  text: string;
+  /** false when we were offline and fell back to script conversion only */
+  translated: boolean;
+}
+
+/**
+ * Translate text between any two languages (app languages or WORLD_LANGS codes).
+ * Use fromLang "auto" to detect. Offline it falls back to phonetic script
+ * conversion between Indic scripts and reports `translated: false`.
+ */
+export async function translateDetailed(text: string, fromLang: string, toLang: string): Promise<TranslationResult> {
   const trimmed = text.trim();
-  if (!trimmed || fromLang === toLang) {
-    return text;
-  }
+  if (!trimmed || gcode(fromLang) === gcode(toLang)) return { text, translated: true };
 
-  const cacheKey = `${fromLang}->${toLang}:${trimmed}`;
-  if (translationCache.has(cacheKey)) {
-    return translationCache.get(cacheKey)!;
-  }
+  const sl = fromLang === 'auto' ? 'auto' : gcode(fromLang);
+  const tl = gcode(toLang);
+  const cacheKey = `${sl}->${tl}:${trimmed}`;
+  const hit = translationCache.get(cacheKey);
+  if (hit !== undefined) return { text: hit, translated: true };
 
-  // 1. Primary: Direct Google Translate GTX API
-  try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 6000);
-    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${fromLang}&tl=${toLang}&dt=t&q=${encodeURIComponent(trimmed)}`;
-
-    const response = await fetch(url, { signal: controller.signal });
-    clearTimeout(timeout);
-
-    if (response.ok) {
-      const data = await response.json();
-      if (Array.isArray(data) && Array.isArray(data[0])) {
-        const translated = data[0].map((chunk: unknown) => (Array.isArray(chunk) ? chunk[0] : '')).join('').trim();
-        if (translated) {
-          translationCache.set(cacheKey, translated);
-          return translated;
-        }
+  const parts = chunks(trimmed);
+  const outs: string[] = [];
+  for (const part of parts) {
+    const o = await onlineTranslate(part, sl, tl);
+    if (o === null) {
+      // offline: script-only fallback between the app's own languages
+      if (TRANSLIT_LANGS.includes(tl) && (sl === 'auto' || TRANSLIT_LANGS.includes(sl))) {
+        return {
+          text: adaptTextForSpeech(text, tl as Lang, sl === 'auto' ? undefined : (sl as Lang)),
+          translated: false,
+        };
       }
+      return { text, translated: false };
     }
-  } catch {
-    // Primary failed or offline, try local fallback
+    outs.push(o);
   }
+  const result = outs.join(parts.length > 1 ? ' ' : '').trim();
+  translationCache.set(cacheKey, result);
+  return { text: result, translated: true };
+}
 
-  // 2. Secondary: Local dev server translate proxy (if server.py running)
-  try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 3000);
-    const serverUrl = `http://127.0.0.1:8000/translate?sl=${fromLang}&tl=${toLang}&q=${encodeURIComponent(trimmed)}`;
-
-    const response = await fetch(serverUrl, { signal: controller.signal });
-    clearTimeout(timeout);
-
-    if (response.ok) {
-      const data = await response.json();
-      if (data && typeof data.translated === 'string' && data.translated.trim()) {
-        const translated = data.translated.trim();
-        translationCache.set(cacheKey, translated);
-        return translated;
-      }
-    }
-  } catch {
-    // Server not available
-  }
-
-  // 3. Fallback: Phonetic script adaptation if network is offline
-  return adaptTextForSpeech(text, toLang, fromLang);
+/** Translate text; returns the best available string (see translateDetailed). */
+export async function translateText(text: string, fromLang: string, toLang: string): Promise<string> {
+  return (await translateDetailed(text, fromLang, toLang)).text;
 }
 
 /**
@@ -74,8 +130,8 @@ export async function translateText(text: string, fromLang: Lang, toLang: Lang):
  */
 export async function translateTexts(
   texts: string[],
-  fromLang: Lang,
-  toLang: Lang,
+  fromLang: string,
+  toLang: string,
   concurrency = 4
 ): Promise<string[]> {
   const results = new Array<string>(texts.length);

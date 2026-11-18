@@ -69,7 +69,7 @@ test('full writing flow', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect(page.locator('.block-row').last()).toHaveClass(/t-dialogue/);
   await page.keyboard.type('sheri, OK.');
-  await expect(lastField(page)).toHaveValue('ശെരി, OK.');
+  await expect(lastField(page)).toHaveValue('ശരി, OK.');
   await expect(page.locator('.lang-tag').last()).toHaveText('MIX');
 
   // --- typing INT./EXT. on an action line starts a new scene; INT stays English
@@ -256,7 +256,7 @@ test('tamil script + phone layout', async ({ browser }) => {
   await page.getByRole('button', { name: 'Hide handwriting pad' }).click();
   await page.locator('.page textarea').nth(1).click();
   await page.keyboard.type('amma sollu, nandri ');
-  await expect(page.locator('.page textarea').nth(1)).toHaveValue('அம்ம சொல்லு, நன்றி ');
+  await expect(page.locator('.page textarea').nth(1)).toHaveValue('அம்மா சொல்லு, நன்றி ');
   await shot(page, '12-phone-tamil');
   await ctx.close();
   expect(errors).toEqual([]);

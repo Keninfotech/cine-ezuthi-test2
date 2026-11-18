@@ -1,4 +1,5 @@
 node_modules
+node_modules - Copy/
 dist
 test-results
 playwright-report
@@ -9,3 +10,5 @@ __pycache__
 .env
 .env.local
 .env.*.local
+* - Copy*
+- Copy*

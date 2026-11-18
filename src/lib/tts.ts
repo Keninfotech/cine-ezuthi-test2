@@ -22,6 +22,47 @@ export interface TTSState {
 
 export type TTSListener = (state: TTSState) => void;
 
+/**
+ * Split long text into sentence-sized pieces. Chrome (desktop) silently stops an
+ * utterance after ~15 s, and Android/iOS voices choke on very long strings.
+ */
+export function splitForSpeech(text: string, max = 200): string[] {
+  const t = text.trim();
+  if (t.length <= max) return t ? [t] : [];
+  const parts = t.match(/[^.!?।॥\n]+[.!?।॥]*\s*/g) ?? [t];
+  const out: string[] = [];
+  let cur = '';
+  const push = (x: string) => {
+    if (x.trim()) out.push(x.trim());
+  };
+  for (const p of parts) {
+    if ((cur + p).length <= max) {
+      cur += p;
+      continue;
+    }
+    push(cur);
+    cur = '';
+    if (p.length <= max) {
+      cur = p;
+      continue;
+    }
+    // a single very long sentence: break on commas / spaces
+    let rest = p;
+    while (rest.length > max) {
+      let cut = rest.lastIndexOf(',', max);
+      if (cut < max / 2) cut = rest.lastIndexOf(' ', max);
+      if (cut < 1) cut = max;
+      push(rest.slice(0, cut + 1));
+      rest = rest.slice(cut + 1);
+    }
+    cur = rest;
+  }
+  push(cur);
+  return out;
+}
+
+const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+
 interface VoiceProfile {
   pitch: number;
   rate: number;
@@ -192,6 +233,19 @@ class ScriptReader {
         this.synth.addEventListener('voiceschanged', onVoices);
       } else {
         this.synth.onvoiceschanged = onVoices;
+      }
+      // iOS Safari only lets speech start from a user gesture. Speak a silent
+      // utterance on the first tap so later (async, after-translation) speech works.
+      if (typeof document !== 'undefined') {
+        const unlock = () => {
+          try {
+            const u = new SpeechSynthesisUtterance(' ');
+            u.volume = 0;
+            this.synth?.speak(u);
+          } catch {}
+        };
+        document.addEventListener('pointerdown', unlock, { once: true, capture: true });
+        document.addEventListener('keydown', unlock, { once: true, capture: true });
       }
     }
   }
@@ -746,7 +800,14 @@ class ScriptReader {
       return;
     }
 
-    const item = this.queue[this.index];
+    let item = this.queue[this.index];
+    if (item.text.length > 200) {
+      const pieces = splitForSpeech(item.text);
+      if (pieces.length > 1) {
+        this.queue.splice(this.index, 1, ...pieces.map((text) => ({ ...item, text })));
+        item = this.queue[this.index];
+      }
+    }
     this.state.currentSceneId = item.sceneId || null;
     this.state.currentBlockId = item.blockId || null;
     this.state.currentSpeaker = item.speaker;
@@ -792,7 +853,7 @@ class ScriptReader {
       if (this.currentUtterance === u) {
         this.currentUtterance = null;
       }
-      if (!this.state.playing || isCanceledOrErrored) return;
+      if (!this.state.playing || this.state.paused || isCanceledOrErrored) return;
       this.index++;
       this.speakCurrent();
     };
@@ -802,16 +863,27 @@ class ScriptReader {
 
   pause() {
     if (this.synth && this.state.playing && !this.state.paused) {
-      this.synth.pause();
       this.state.paused = true;
+      // Android Chrome ignores pause(); cancel and re-speak the current line on resume
+      if (IS_ANDROID) this.synth.cancel();
+      else this.synth.pause();
       this.notify();
     }
   }
 
   resume() {
     if (this.synth && this.state.playing && this.state.paused) {
-      this.synth.resume();
       this.state.paused = false;
+      if (IS_ANDROID) {
+        this.notify();
+        this.speakCurrent();
+        return;
+      }
+      this.synth.resume();
+      // Some engines (Chrome on Windows) never fire resume — kick the queue if nothing is speaking
+      setTimeout(() => {
+        if (this.synth && this.state.playing && !this.state.paused && !this.synth.speaking && !this.synth.pending) this.speakCurrent();
+      }, 300);
       this.notify();
     }
   }

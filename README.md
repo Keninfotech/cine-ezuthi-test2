@@ -193,3 +193,20 @@ Writers should be able to think, write and create in their own language without 
 **Languages:** Malayalam and Tamil  
 **Platform:** Progressive Web App  
 **Version:** V1
+
+## New in this update
+
+* **Fixed phonetic typing (Manglish / Tanglish)** — doubled consonants and context rules (ningal → നിങ്ങൾ,
+  kadal → കടൽ, kochi → കൊച്ചി, enge → எங்கே, vendaam → வேண்டாம்), bigger everyday + film-set word lists,
+  and loanwords (cinema → സിനിമ, phone → ഫോൺ).
+* **Works with phone keyboards** — conversion now follows the text instead of key codes, so it works with
+  Gboard, SwiftKey, Samsung and iOS keyboards (which report keys as "Unidentified"); IME composition is
+  respected; Backspace-to-undo works on Android; pasted text is fully converted.
+* **Dictation (speech → text)** in 40 languages from every writing stage (🎙 Dictate), with optional
+  translate-into-script-language.
+* **Voice & Translate tool** — type, paste or dictate in any language, translate, listen, and insert.
+* **Read-aloud fixes** for Chrome's 15 s cut-off, Android pause/resume and iOS gesture unlock.
+* **Cross-platform fixes** — real safe-area insets (notch/home bar), no iOS zoom-on-focus, full offline
+  precache, Python dev-server crash fix on macOS/Linux.
+
+See [PLATFORMS.md](PLATFORMS.md) for PC / Android / iOS install and support details.

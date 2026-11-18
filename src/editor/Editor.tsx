@@ -13,13 +13,14 @@ import { ScenePanel } from './ScenePanel';
 import { Board, Navigator } from './Scenes';
 import { CharactersDialog, ConsistencyDialog, ExportDialog, FindBar, SettingsDialog, TitlePageDialog, VersionsDialog, VoiceHelpDialog, TranslateDialog, TTSDialog } from './Dialogs';
 import { BenchmarkDialog } from './BenchmarkDialog';
+import { DictationButton, VoiceTranslateDialog } from './VoiceTools';
 import { WritingLadder } from './WritingLadder';
 import { PinnedIdeaBar } from './PinnedIdeaBar';
 import { TabletPageWriter } from './TabletPageWriter';
 import { isTablet } from '../lib/device';
 import { LANG_EXAMPLES } from '../lib/langExamples';
 
-type DialogName = 'characters' | 'check' | 'versions' | 'export' | 'title' | 'settings' | 'benchmark' | 'translate' | 'tts' | null;
+type DialogName = 'characters' | 'check' | 'versions' | 'export' | 'title' | 'settings' | 'benchmark' | 'translate' | 'tts' | 'voice' | null;
 
 const TOOL_TYPES: ElementType[] = ['action', 'character', 'parenthetical', 'dialogue', 'transition'];
 const ALL_LANGS: Lang[] = ['ml', 'ta', 'te', 'kn', 'hi', 'or', 'en'];
@@ -475,6 +476,9 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
               <button className="menu-item" onClick={() => { setMoreOpen(false); setDialog('tts'); }}>
                 <span>🎙️ Read Aloud Voice Studio</span>
               </button>
+              <button className="menu-item" onClick={() => { setMoreOpen(false); setDialog('voice'); }}>
+                🎙 Voice &amp; Translate tool
+              </button>
               <button className="menu-item" onClick={() => { setMoreOpen(false); setDialog('translate'); }}>
                 <span>🌐 Translate Script</span>
               </button>
@@ -545,6 +549,8 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
             >
               ✍ Write by hand
             </button>
+            <DictationButton scriptLang={script.language} />
+            <button onPointerDown={keep} onClick={() => setDialog('voice')} title="Voice & Translate: dictate, translate and listen in any language">🌐 Voice &amp; Translate</button>
             <button onPointerDown={keep} className={panelOpen ? 'on' : ''} onClick={() => setPanelOpen((v) => !v)} aria-pressed={panelOpen}>Scene notes</button>
           </div>
         )}
@@ -554,6 +560,10 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
         {/* Writing Ladder stages 1-4 */}
         {stage !== 'screenplay' ? (
           <main className="main ladder-main">
+            <div className="ladder-voicebar voice-tool" role="toolbar" aria-label="Voice tools">
+              <DictationButton scriptLang={script.language} />
+              <button className="tb" onClick={() => setDialog('voice')} title="Dictate, translate and listen in any language">🌐 Voice &amp; Translate</button>
+            </div>
             <WritingLadder
               stage={stage}
               script={script}
@@ -698,6 +708,7 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
             }}
           />
         )}
+        {dialog === 'voice' && <VoiceTranslateDialog scriptLang={script.language} onClose={() => setDialog(null)} />}
         {voiceHelpLang && <VoiceHelpDialog lang={voiceHelpLang} onClose={() => setVoiceHelpLang(null)} />}
       </div>
     </Ctx.Provider>
