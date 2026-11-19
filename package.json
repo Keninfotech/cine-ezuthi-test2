@@ -9,6 +9,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:integrity": "node scripts/audit_integrity.mjs",
     "test:e2e": "playwright test",
     "dev:lan": "vite --host",
     "preview:lan": "vite build && vite preview --host"
