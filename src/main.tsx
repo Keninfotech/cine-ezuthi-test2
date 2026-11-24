@@ -11,6 +11,10 @@ import '@fontsource/inter/latin-400.css';
 import '@fontsource/inter/latin-600.css';
 import './styles.css';
 import App from './App';
+import { isNativeApp } from './lib/platform';
+
+// the installed tablet app: edge-to-edge notepad styling, no service worker (files are local)
+if (isNativeApp()) document.documentElement.classList.add('native-app');
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -19,6 +23,6 @@ createRoot(document.getElementById('root')!).render(
 );
 
 // Offline support: cache the app shell so it opens with no network.
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
+if ('serviceWorker' in navigator && import.meta.env.PROD && !isNativeApp()) {
   window.addEventListener('load', () => navigator.serviceWorker.register(import.meta.env.BASE_URL + 'sw.js').catch(() => {}));
 }

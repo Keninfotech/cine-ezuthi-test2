@@ -14,7 +14,13 @@ export interface Block {
 }
 
 /** A single pen stroke: list of [x, y, t] points. */
-export type Stroke = { color: string; width: number; points: [number, number, number][] };
+export type Stroke = {
+  color: string;
+  width: number;
+  points: [number, number, number][];
+  /** optional per-point width (stylus pressure / tilt); same length as points */
+  widths?: number[];
+};
 
 export interface ShotItem {
   id: string;
@@ -34,6 +40,8 @@ export interface Scene {
   photoIds: string[];
   /** handwritten margin notes / storyboard sketch, kept as ink (not converted) */
   ink: Stroke[];
+  /** handwriting kept as raw ink on the tablet notepad page (x from the page's left edge, y from the scene's top) */
+  pageInk?: Stroke[];
   color?: string;
   shots?: ShotItem[];
 }

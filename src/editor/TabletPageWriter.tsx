@@ -2,7 +2,22 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import type { ElementType, Lang, Script, Stroke } from '../lib/types';
 import type { ScriptOps } from './useScriptState';
 import { pickRecognizer } from '../lib/recognizer';
-import { isScratchOut, applyScratch, drawStrokes } from '../lib/ink';
+import { isScratchOut, applyScratch, drawStrokes, stylusWidth } from '../lib/ink';
+
+/** 'convert': handwriting becomes formatted screenplay text on pause. 'raw': ink stays on the page as written. */
+type InkMode = 'convert' | 'raw';
+const MODE_KEY = 'cine_tablet_ink_mode';
+const loadMode = (): InkMode => {
+  try {
+    return localStorage.getItem(MODE_KEY) === 'raw' ? 'raw' : 'convert';
+  } catch {
+    return 'convert';
+  }
+};
+
+/** Low-latency 2D context: draws straight to the screen without waiting for the next frame. */
+const ctx2d = (c: HTMLCanvasElement) =>
+  (c.getContext('2d', { desynchronized: true }) ?? c.getContext('2d')) as CanvasRenderingContext2D | null;
 
 interface Props {
   pageRef: React.RefObject<HTMLDivElement | null>;
@@ -51,6 +66,17 @@ export function TabletPageWriter({
   const [isConverting, setIsConverting] = useState(false);
   const [floatingCands, setFloatingCands] = useState<FloatingCandidates | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [inkMode, setInkModeState] = useState<InkMode>(loadMode);
+  const inkModeRef = useRef(inkMode);
+  inkModeRef.current = inkMode;
+  const setInkMode = (m: InkMode) => {
+    setInkModeState(m);
+    try { localStorage.setItem(MODE_KEY, m); } catch {}
+  };
+  /** scenes that received raw ink, newest last (for undo) */
+  const rawHistory = useRef<string[]>([]);
+  const scenesRef = useRef(script.scenes);
+  scenesRef.current = script.scenes;
 
   const strokesRef = useRef<Stroke[]>([]);
   const liveStroke = useRef<Stroke | null>(null);
@@ -60,6 +86,21 @@ export function TabletPageWriter({
   useEffect(() => {
     setActiveLang(lang);
   }, [lang]);
+
+  /** Raw ink saved on each scene, drawn at the scene's current position on the page. */
+  const drawPageInk = useCallback((ctx: CanvasRenderingContext2D) => {
+    const pageEl = pageRef.current;
+    if (!pageEl) return;
+    for (const sc of scenesRef.current) {
+      if (!sc.pageInk?.length) continue;
+      const el = pageEl.querySelector<HTMLElement>(`.scene[data-scene-id="${sc.id}"]`);
+      if (!el) continue;
+      ctx.save();
+      ctx.translate(0, el.offsetTop);
+      drawStrokes(ctx, sc.pageInk, 1);
+      ctx.restore();
+    }
+  }, [pageRef]);
 
   // Sync canvas dimensions to page scroll dimensions
   const syncCanvasSize = useCallback(() => {
@@ -78,13 +119,14 @@ export function TabletPageWriter({
       canvas.style.height = `${h}px`;
     }
 
-    const ctx = canvas.getContext('2d');
+    const ctx = ctx2d(canvas);
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
+    drawPageInk(ctx);
     drawStrokes(ctx, strokesRef.current, 1);
     if (liveStroke.current) drawStrokes(ctx, [liveStroke.current], 1);
-  }, [pageRef]);
+  }, [pageRef, drawPageInk]);
 
   useEffect(() => {
     const pageEl = pageRef.current;
@@ -100,13 +142,48 @@ export function TabletPageWriter({
     const canvas = canvasRef.current;
     if (!pageEl || !canvas) return;
     const dpr = window.devicePixelRatio || 1;
-    const ctx = canvas.getContext('2d');
+    const ctx = ctx2d(canvas);
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, pageEl.scrollWidth, Math.max(pageEl.scrollHeight, pageEl.clientHeight));
+    drawPageInk(ctx);
     drawStrokes(ctx, strokesRef.current, 1);
     if (liveStroke.current) drawStrokes(ctx, [liveStroke.current], 1);
+  }, [pageRef, drawPageInk]);
+
+  // raw ink lives in the script: repaint when scenes change (edits move scenes up and down)
+  useEffect(() => {
+    redraw();
+  }, [script.scenes, redraw]);
+
+  /** Scene element under a page y position (or the nearest one above it). */
+  const sceneAt = useCallback((y: number): { id: string; top: number } | null => {
+    const pageEl = pageRef.current;
+    if (!pageEl) return null;
+    let found: { id: string; top: number } | null = null;
+    for (const el of Array.from(pageEl.querySelectorAll<HTMLElement>('.scene[data-scene-id]'))) {
+      if (el.offsetTop <= y + 20 || !found) found = { id: el.getAttribute('data-scene-id')!, top: el.offsetTop };
+      if (el.offsetTop > y) break;
+    }
+    return found;
   }, [pageRef]);
+
+  /** Raw-ink mode: keep the handwriting on the scene it was written over. */
+  const commitRaw = useCallback((s: Stroke) => {
+    const ys = s.points.map((p) => p[1]);
+    const target = sceneAt((Math.min(...ys) + Math.max(...ys)) / 2);
+    if (!target) return;
+    const scene = scenesRef.current.find((x) => x.id === target.id);
+    if (!scene) return;
+    const rel: Stroke = { ...s, points: s.points.map(([x, y, t]) => [x, y - target.top, t] as [number, number, number]) };
+    const existing = scene.pageInk ?? [];
+    if (isScratchOut(rel, existing)) {
+      ops.updateScene(scene.id, { pageInk: applyScratch(rel, existing) }, true);
+      return;
+    }
+    ops.updateScene(scene.id, { pageInk: [...existing, rel] }, true);
+    rawHistory.current.push(scene.id);
+  }, [ops, sceneAt]);
 
   // Direct Screenplay Conversion logic
   const convertStrokesToScreenplay = useCallback(async (strokesToConvert: Stroke[]) => {
@@ -304,19 +381,36 @@ export function TabletPageWriter({
       if (commitTimer.current) clearTimeout(commitTimer.current);
       const r = pageEl.getBoundingClientRect();
       const pt: [number, number, number] = [e.clientX - r.left, e.clientY - r.top, Math.round(e.timeStamp)];
-      const width = e.pressure ? 2.8 * (0.6 + e.pressure * 0.8) : 2.8;
-      liveStroke.current = { color: '#14151D', width, points: [pt] };
+      const width = stylusWidth(e, 2.4);
+      liveStroke.current = { color: '#14151D', width, points: [pt], widths: [width] };
       redraw();
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      if (!liveStroke.current) return;
+      const live = liveStroke.current;
+      if (!live) return;
       const r = pageEl.getBoundingClientRect();
       const evs = (e.getCoalescedEvents?.() ?? [e]) as PointerEvent[];
+      const canvas = canvasRef.current;
+      const ctx = canvas ? ctx2d(canvas) : null;
       for (const ev of evs) {
-        liveStroke.current.points.push([ev.clientX - r.left, ev.clientY - r.top, Math.round(ev.timeStamp)]);
+        const prev = live.points[live.points.length - 1];
+        const prevW = live.widths?.[live.widths.length - 1] ?? live.width;
+        const pt: [number, number, number] = [ev.clientX - r.left, ev.clientY - r.top, Math.round(ev.timeStamp)];
+        const w = stylusWidth(ev, 2.4);
+        live.points.push(pt);
+        live.widths?.push(w);
+        // draw only the new segment: no full-page repaint while the pen is moving
+        if (ctx) {
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = live.color;
+          ctx.lineWidth = (prevW + w) / 2;
+          ctx.beginPath();
+          ctx.moveTo(prev[0], prev[1]);
+          ctx.lineTo(pt[0], pt[1]);
+          ctx.stroke();
+        }
       }
-      redraw();
     };
 
     const onPointerUp = (e: PointerEvent) => {
@@ -324,6 +418,12 @@ export function TabletPageWriter({
       try { pageEl.releasePointerCapture(e.pointerId); } catch {}
       const s = liveStroke.current;
       liveStroke.current = null;
+
+      if (inkModeRef.current === 'raw') {
+        commitRaw(s);
+        redraw();
+        return;
+      }
 
       const cur = strokesRef.current;
       if (isScratchOut(s, cur)) {
@@ -349,7 +449,7 @@ export function TabletPageWriter({
       pageEl.removeEventListener('pointerup', onPointerUp);
       pageEl.removeEventListener('pointercancel', onPointerUp);
     };
-  }, [pageRef, redraw, scheduleCommit]);
+  }, [pageRef, redraw, scheduleCommit, commitRaw]);
 
   const pickCandidate = (cand: string) => {
     if (!floatingCands) return;
@@ -383,6 +483,12 @@ export function TabletPageWriter({
   };
 
   const undoLastStroke = () => {
+    if (inkModeRef.current === 'raw' && !strokesRef.current.length) {
+      const sceneId = rawHistory.current.pop();
+      const scene = sceneId ? scenesRef.current.find((x) => x.id === sceneId) : undefined;
+      if (scene?.pageInk?.length) ops.updateScene(scene.id, { pageInk: scene.pageInk.slice(0, -1) }, true);
+      return;
+    }
     if (commitTimer.current) clearTimeout(commitTimer.current);
     strokesRef.current = strokesRef.current.slice(0, -1);
     redraw();
@@ -442,6 +548,34 @@ export function TabletPageWriter({
           <span style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#4CAF50' }} />
           ✍️ Pencil on Page
         </span>
+
+        <span style={{ color: '#495066' }}>|</span>
+
+        <div className="ink-mode-toggle" role="group" aria-label="What happens to handwriting" style={{ display: 'flex', gap: 3 }}>
+          {([['convert', 'Ink → Text'], ['raw', 'Keep ink']] as [InkMode, string][]).map(([m, label]) => (
+            <button
+              key={m}
+              type="button"
+              aria-pressed={inkMode === m}
+              onClick={() => {
+                if (m === 'raw' && strokesRef.current.length) convertStrokesToScreenplay([...strokesRef.current]);
+                setInkMode(m);
+              }}
+              title={m === 'convert' ? 'Handwriting becomes formatted screenplay text when you pause' : 'Handwriting stays on the page as ink (draft / storyboard)'}
+              style={{
+                background: inkMode === m ? '#496FAF' : 'transparent',
+                color: inkMode === m ? '#fff' : '#A2A8B8',
+                border: '1px solid #303344',
+                borderRadius: 12,
+                padding: '2px 8px',
+                fontSize: 12,
+                cursor: 'pointer',
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
 
         <span style={{ color: '#495066' }}>|</span>
 

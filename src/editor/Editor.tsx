@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isNativeApp, speechEnabled } from '../lib/platform';
 import type { ElementType, Lang, Script, Settings, WritingStage } from '../lib/types';
 import { LANG_LABEL, LANG_NATIVE, REVISION_DRAFTS } from '../lib/types';
 import { allCharacters, allLocations, checkCharacterConsistency, convertTreatmentToScenes, eighths, ELEMENT_LABEL, pageCount, wordCount } from '../lib/screenplay';
@@ -25,7 +26,9 @@ type DialogName = 'characters' | 'check' | 'versions' | 'export' | 'title' | 'se
 const TOOL_TYPES: ElementType[] = ['action', 'character', 'parenthetical', 'dialogue', 'transition'];
 const ALL_LANGS: Lang[] = ['ml', 'ta', 'te', 'kn', 'hi', 'or', 'en'];
 const isTouch = typeof window !== 'undefined' && matchMedia('(pointer: coarse)').matches;
-const isTabDevice = typeof window !== 'undefined' && isTablet();
+const isTabDevice = typeof window !== 'undefined' && (isTablet() || isNativeApp());
+/** dictation and read-aloud are left out of the installed tablet app */
+const SPEECH = speechEnabled();
 
 export function Editor({ initial, settings, onSettings, onBack }: { initial: Script; settings: Settings; onSettings: (s: Settings) => void; onBack: () => void }) {
   const { script, ops, saveState, focusReq, requestFocus, undo, redo, canUndo, canRedo } = useScriptState(initial);
@@ -37,7 +40,8 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
   const [pagePenMode, setPagePenMode] = useState(isTabDevice);
   const [padOpen, setPadOpen] = useState(!isTabDevice && isTouch);
   const [panelOpen, setPanelOpen] = useState(!isTouch && window.innerWidth > 1180);
-  const [navOpen, setNavOpen] = useState(window.innerWidth > 900);
+  // the installed tablet app opens straight onto a clean full-page notepad
+  const [navOpen, setNavOpen] = useState(!isNativeApp() && window.innerWidth > 900);
   const [findOpen, setFindOpen] = useState(false);
   const [dialog, setDialog] = useState<DialogName>(null);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -92,6 +96,7 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
   const [voiceHelpLang, setVoiceHelpLang] = useState<Lang | null>(null);
 
   useEffect(() => {
+    if (!SPEECH) return;
     return scriptReader.subscribe(setTtsState);
   }, []);
 
@@ -230,7 +235,7 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
 
   return (
     <Ctx.Provider value={ctx}>
-      <div className={'editor' + (padOpen ? ' pad-open' : '') + (navOpen && stage === 'screenplay' ? ' nav-open' : '') + (panelOpen && view === 'write' && stage === 'screenplay' ? ' panel-open' : '')}>
+      <div className={'editor' + (isTabDevice && pagePenMode && stage === 'screenplay' && view === 'write' ? ' notepad-mode' : '') + (padOpen ? ' pad-open' : '') + (navOpen && stage === 'screenplay' ? ' nav-open' : '') + (panelOpen && view === 'write' && stage === 'screenplay' ? ' panel-open' : '')}>
         <header className="topbar">
           {/* Group 1: Project Identity & Navigation */}
           <div className="topbar-group topbar-project">
@@ -273,6 +278,7 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
               </div>
             )}
 
+            {SPEECH && (
             <div className="button-pair tts-group">
               <button
                 className={'tb topbar-btn read-btn' + (ttsState.playing ? ' on' : '')}
@@ -325,6 +331,7 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
                 </button>
               )}
             </div>
+            )}
 
             <div className="button-pair">
               <button className="icon topbar-btn" onClick={undo} disabled={!canUndo} aria-label="Undo" title="Undo (⌘Z)">↶</button>
@@ -371,7 +378,7 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
           </div>
         </header>
 
-        {(ttsState.notice || ttsState.error) && (
+        {SPEECH && (ttsState.notice || ttsState.error) && (
           <div className={'tts-banner' + (ttsState.error ? ' tts-error' : ' tts-notice')} role="alert">
             <span className="tts-banner-text">
               {ttsState.error ? `⚠️ ${ttsState.error}` : `ℹ️ ${ttsState.notice}`}
@@ -467,6 +474,7 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
                   <span>🗂 Switch to {view === 'write' ? 'Cards Board' : 'Script View'}</span>
                 </button>
               )}
+              {SPEECH && (<>
               <button className="menu-item" onClick={() => {
                 setMoreOpen(false);
                 handleToggleRead();
@@ -479,6 +487,7 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
               <button className="menu-item" onClick={() => { setMoreOpen(false); setDialog('voice'); }}>
                 🎙 Voice &amp; Translate tool
               </button>
+              </>)}
               <button className="menu-item" onClick={() => { setMoreOpen(false); setDialog('translate'); }}>
                 <span>🌐 Translate Script</span>
               </button>
@@ -549,8 +558,8 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
             >
               ✍ Write by hand
             </button>
-            <DictationButton scriptLang={script.language} />
-            <button onPointerDown={keep} onClick={() => setDialog('voice')} title="Voice & Translate: dictate, translate and listen in any language">🌐 Voice &amp; Translate</button>
+            {SPEECH && <DictationButton scriptLang={script.language} />}
+            {SPEECH && <button onPointerDown={keep} onClick={() => setDialog('voice')} title="Voice & Translate: dictate, translate and listen in any language">🌐 Voice &amp; Translate</button>}
             <button onPointerDown={keep} className={panelOpen ? 'on' : ''} onClick={() => setPanelOpen((v) => !v)} aria-pressed={panelOpen}>Scene notes</button>
           </div>
         )}
@@ -560,10 +569,12 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
         {/* Writing Ladder stages 1-4 */}
         {stage !== 'screenplay' ? (
           <main className="main ladder-main">
-            <div className="ladder-voicebar voice-tool" role="toolbar" aria-label="Voice tools">
-              <DictationButton scriptLang={script.language} />
-              <button className="tb" onClick={() => setDialog('voice')} title="Dictate, translate and listen in any language">🌐 Voice &amp; Translate</button>
-            </div>
+            {SPEECH && (
+              <div className="ladder-voicebar voice-tool" role="toolbar" aria-label="Voice tools">
+                <DictationButton scriptLang={script.language} />
+                <button className="tb" onClick={() => setDialog('voice')} title="Dictate, translate and listen in any language">🌐 Voice &amp; Translate</button>
+              </div>
+            )}
             <WritingLadder
               stage={stage}
               script={script}
@@ -610,7 +621,7 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
         {padOpen && <HandwritingPad onClose={() => setPadOpen(false)} />}
 
         {/* Live speech teleprompter */}
-        {ttsState.playing && ttsState.currentText && (
+        {SPEECH && ttsState.playing && ttsState.currentText && (
           <div className="tts-floating-teleprompter" role="status" aria-live="polite">
             <div className="tts-tele-speaker">
               <span className="tts-tele-dot" />
@@ -685,7 +696,7 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
           />
         )}
         {dialog === 'benchmark' && <BenchmarkDialog onClose={() => setDialog(null)} />}
-        {dialog === 'tts' && (
+        {SPEECH && dialog === 'tts' && (
           <TTSDialog
             targetLang={ttsLang}
             onSelectLang={setTtsLang}
@@ -708,7 +719,7 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
             }}
           />
         )}
-        {dialog === 'voice' && <VoiceTranslateDialog scriptLang={script.language} onClose={() => setDialog(null)} />}
+        {SPEECH && dialog === 'voice' && <VoiceTranslateDialog scriptLang={script.language} onClose={() => setDialog(null)} />}
         {voiceHelpLang && <VoiceHelpDialog lang={voiceHelpLang} onClose={() => setVoiceHelpLang(null)} />}
       </div>
     </Ctx.Provider>

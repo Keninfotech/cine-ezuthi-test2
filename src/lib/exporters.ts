@@ -1,4 +1,6 @@
 import type { Scene, Script, Settings } from './types';
+import { isNativeApp } from './platform';
+import { MLKitDigitalInk } from '../native/mlkitInk';
 import { breakdown, cueName } from './screenplay';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
@@ -92,6 +94,11 @@ export function fullHTMLDocument(script: Script, opts?: Parameters<typeof script
 
 /** PDF: open a print view and let the OS "Save as PDF" (keeps proper Malayalam/Tamil shaping). */
 export function printPDF(script: Script, opts?: Parameters<typeof scriptHTML>[1]) {
+  if (isNativeApp()) {
+    // the tablet app's web view cannot print; the native print sheet offers Save as PDF / AirPrint
+    MLKitDigitalInk.printHtml({ html: fullHTMLDocument(script, opts), name: safeName(script.title) }).catch(() => {});
+    return;
+  }
   const iframe = document.createElement('iframe');
   iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
   document.body.appendChild(iframe);
@@ -189,7 +196,43 @@ export function toPlainText(script: Script, sceneIds?: string[]): string {
     .join('\n\n────────\n\n');
 }
 
+/** Blob → base64 (no data: prefix), for the native file system. */
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1] ?? '');
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+
+/**
+ * Installed tablet app: save into the device's Documents folder ("Cine Ezhuthu" in the iPad Files
+ * app, Documents/Cine Ezhuthu on Android), then open the share sheet so it can go to Drive,
+ * WhatsApp, Mail or another app.
+ */
+async function saveNative(blob: Blob, filename: string): Promise<'shared' | 'downloaded'> {
+  const { Filesystem, Directory } = await import('@capacitor/filesystem');
+  const { Share } = await import('@capacitor/share');
+  const data = await blobToBase64(blob);
+  const path = `Cine Ezhuthu/${filename}`;
+  let uri: string;
+  try {
+    uri = (await Filesystem.writeFile({ path, data, directory: Directory.Documents, recursive: true })).uri;
+  } catch {
+    // some Android versions refuse shared Documents: keep a copy in app storage instead
+    uri = (await Filesystem.writeFile({ path, data, directory: Directory.Data, recursive: true })).uri;
+  }
+  try {
+    await Share.share({ title: filename, files: [uri], dialogTitle: `Share ${filename}` });
+    return 'shared';
+  } catch {
+    return 'downloaded';
+  }
+}
+
 export async function download(blob: Blob, filename: string): Promise<'shared' | 'downloaded'> {
+  if (isNativeApp()) return saveNative(blob, filename);
   const nav = typeof navigator !== 'undefined' ? (navigator as Navigator & { canShare?: (d: ShareData) => boolean }) : null;
   if (nav?.share && nav?.canShare) {
     try {
@@ -221,6 +264,15 @@ export const safeName = (s: string) => (s.trim() || 'script').replace(/[\\/:*?"<
 export async function shareToWhatsApp(script: Script, sceneIds?: string[]) {
   const text = toPlainText(script, sceneIds);
   const title = script.title;
+  if (isNativeApp()) {
+    const { Share } = await import('@capacitor/share');
+    try {
+      await Share.share({ title, text: text.slice(0, 60000), dialogTitle: 'Share scenes' });
+      return 'shared';
+    } catch {
+      return 'cancelled';
+    }
+  }
   const file = new File([text], safeName(title) + '.txt', { type: 'text/plain' });
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
   if (nav.share) {

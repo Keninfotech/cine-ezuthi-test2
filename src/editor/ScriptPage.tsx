@@ -1,4 +1,7 @@
 import { memo, useState } from 'react';
+import { speechEnabled } from '../lib/platform';
+
+const SPEECH = speechEnabled();
 import type { Block, ElementType, Lang, Scene, Stroke } from '../lib/types';
 import { LANG_LABEL } from '../lib/types';
 import { cycleType, nextType, parseHeading, ELEMENT_LABEL } from '../lib/screenplay';
@@ -141,7 +144,7 @@ const BlockView = memo(function BlockView({ scene, block, index }: { scene: Scen
         }}
       />
       {block.type === 'parenthetical' && <span className="paren">)</span>}
-      {block.text.trim() && (
+      {SPEECH && block.text.trim() && (
         <button
           className="block-tts-btn"
           type="button"
@@ -287,7 +290,7 @@ export const SceneView = memo(function SceneView({ scene, number, pages }: { sce
             }
           }}
         />
-        {scene.heading.trim() && (
+        {SPEECH && scene.heading.trim() && (
           <button
             className="block-tts-btn heading-tts-btn"
             type="button"

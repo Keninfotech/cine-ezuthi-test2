@@ -1,4 +1,6 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
+import { isNativeApp } from '../lib/platform';
+import { HandwritingModels } from './HandwritingModels';
 import type { Lang, Script, Settings, Version } from '../lib/types';
 import { LANG_LABEL, LANG_NATIVE, REVISION_DRAFTS } from '../lib/types';
 import { Modal } from '../ui/Modal';
@@ -556,6 +558,7 @@ export function SettingsDialog({
   return (
     <Modal title="Settings & Calibration" onClose={onClose}>
       <div className="form">
+        {isNativeApp() && <HandwritingModels />}
         <h4>Handwriting & Recognition</h4>
         <label className="check">
           <input type="checkbox" checked={settings.onlineRecognition === 'on'} onChange={(e) => onChange({ ...settings, onlineRecognition: e.target.checked ? 'on' : 'off' })} />

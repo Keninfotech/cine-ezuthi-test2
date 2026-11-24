@@ -3518,3 +3518,37 @@ button, a, [role="button"] { -webkit-tap-highlight-color: transparent; }
 .vt-note { background: rgba(255, 196, 0, 0.08); border: 1px solid rgba(255, 196, 0, 0.3); padding: 8px 10px; border-radius: 8px; font-size: 13px; }
 @media (max-width: 720px) { .vt-dialog .vt-cols { grid-template-columns: 1fr; } }
 @media (pointer: coarse) { .vt-dialog button, .ladder-voicebar button, .dict-wrap button { min-height: 44px; } }
+
+/* ---------- tablet notepad (installed iPad / Android app, or Page Writing on a tablet) ---------- */
+.notepad-mode .main {
+  padding: 12px max(8px, var(--safe-right)) 96px max(8px, var(--safe-left));
+}
+.notepad-mode .page {
+  /* legal-pad paper: ruled lines every 32px and a red margin rule at the screenplay margin */
+  background-color: var(--paper);
+  background-image:
+    linear-gradient(90deg, transparent 80px, rgba(214, 84, 84, 0.38) 80px, rgba(214, 84, 84, 0.38) 82px, transparent 82px),
+    repeating-linear-gradient(180deg, transparent 0, transparent 31px, rgba(73, 111, 175, 0.16) 31px, rgba(73, 111, 175, 0.16) 32px);
+  max-width: min(100%, 980px);
+  /* keep US-Letter proportions as the page widens */
+  min-height: calc(min(100vw, 980px) * 11 / 8.5);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+.notepad-mode .tablet-fullpage-canvas {
+  touch-action: pan-y;
+}
+.native-app,
+.native-app body {
+  /* no rubber-band bounce or text-selection callouts while writing with the pen */
+  overscroll-behavior: none;
+  -webkit-touch-callout: none;
+}
+.native-app .modal {
+  max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 24px);
+  margin-top: var(--safe-top);
+}
+.native-app .lib-head {
+  padding-top: max(16px, var(--safe-top));
+  padding-left: max(16px, var(--safe-left));
+  padding-right: max(16px, var(--safe-right));
+}

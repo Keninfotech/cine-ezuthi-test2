@@ -10,6 +10,9 @@
  * All engines speak the same interface, so the native ML Kit bridge can be dropped in later.
  */
 import type { Lang, Stroke } from './types';
+import { Capacitor } from '@capacitor/core';
+import { isNativeApp } from './platform';
+import { MLKitDigitalInk, MLKIT_TAG, toInkStrokes } from '../native/mlkitInk';
 
 export interface Recognition {
   candidates: string[];
@@ -101,50 +104,41 @@ export const onlineRecognizer: Recognizer = {
   },
 };
 
-// ---------- 3. Capacitor Native ML Kit Digital Ink Plugin (iOS / Android) ----------
+// ---------- 3. Native ML Kit Digital Ink (installed iOS / Android tablet app) ----------
 /**
- * Slot for native Capacitor plugin bridging Google ML Kit Digital Ink Recognition.
- * Fully on-device and offline on iOS and Android for Malayalam, Tamil, Telugu, Kannada, and English.
- *
- * TODO (App Store native build):
- *   1. npm i @capacitor/core @capacitor/ios
- *   2. import { registerPlugin } from '@capacitor/core';
- *   3. const MLKitInk = registerPlugin<{
- *        isAvailable(): Promise<{ available: boolean }>;
- *        recognize(opts: { strokes: Stroke[]; lang: string; width: number; height: number }): Promise<{ candidates: string[] }>;
- *      }>('MLKitDigitalInk');
+ * Google ML Kit Digital Ink through the app's own Capacitor plugin (src/native/mlkitInk.ts).
+ * Fully on-device for Malayalam, Tamil, Telugu, Kannada, Hindi, Odia and English. The first
+ * use of a language downloads its model once; after that no network is needed.
  */
-interface CapacitorWindow {
-  Capacitor?: {
-    isPluginAvailable?: (name: string) => boolean;
-    Plugins?: {
-      MLKitDigitalInk?: {
-        recognize: (opts: { strokes: Stroke[]; lang: string; width: number; height: number }) => Promise<{ candidates: string[] }>;
-      };
-    };
-  };
-}
-
 export const capacitorMlKitRecognizer: Recognizer = {
   name: 'ML Kit Digital Ink (on-device)',
   onDevice: true,
   async recognize(strokes, lang, area) {
-    const cap = typeof window !== 'undefined' ? (window as unknown as CapacitorWindow).Capacitor : undefined;
-    const plugin = cap?.Plugins?.MLKitDigitalInk;
-    if (plugin) {
-      const res = await plugin.recognize({ strokes, lang: BCP47[lang], width: area.width, height: area.height });
-      return { candidates: res.candidates, engine: this.name };
+    const tag = MLKIT_TAG[lang];
+    const { downloaded } = await MLKitDigitalInk.isModelDownloaded({ lang: tag });
+    if (!downloaded) {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        throw new RecognitionUnavailable(
+          'The handwriting model for this language is not on this tablet yet. Connect to the internet once (Settings → Handwriting models) — after that it works offline.',
+        );
+      }
+      await MLKitDigitalInk.downloadModel({ lang: tag });
     }
-    throw new RecognitionUnavailable('ML Kit plugin not registered in this web container.');
+    const res = await MLKitDigitalInk.recognize({
+      strokes: toInkStrokes(strokes),
+      lang: tag,
+      width: Math.round(area.width),
+      height: Math.round(area.height),
+    });
+    return { candidates: res.candidates, engine: this.name };
   },
 };
 
 export class RecognitionUnavailable extends Error {}
 
-/** Pick the best available engine for a language. */
+/** Pick the best available engine for a language. The installed app always uses ML Kit. */
 export async function pickRecognizer(lang: Lang, allowOnline = true): Promise<Recognizer> {
-  const cap = typeof window !== 'undefined' ? (window as unknown as CapacitorWindow).Capacitor : undefined;
-  if (cap?.isPluginAvailable?.('MLKitDigitalInk')) return capacitorMlKitRecognizer;
+  if (isNativeApp() && Capacitor.isPluginAvailable('MLKitDigitalInk')) return capacitorMlKitRecognizer;
   if (await nativeSupport(lang)) return nativeRecognizer;
   if (allowOnline) return onlineRecognizer;
   throw new RecognitionUnavailable(

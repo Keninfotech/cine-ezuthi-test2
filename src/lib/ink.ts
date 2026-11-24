@@ -48,6 +48,10 @@ export function drawStrokes(ctx: CanvasRenderingContext2D, strokes: Stroke[], sc
   ctx.lineJoin = 'round';
   for (const s of strokes) {
     if (!s.points.length) continue;
+    if (s.widths && s.widths.length === s.points.length && s.points.length > 1) {
+      drawVariable(ctx, s, scale);
+      continue;
+    }
     ctx.strokeStyle = s.color;
     ctx.lineWidth = s.width * scale;
     ctx.beginPath();
@@ -65,4 +69,30 @@ export function drawStrokes(ctx: CanvasRenderingContext2D, strokes: Stroke[], sc
     }
     ctx.stroke();
   }
+}
+
+/** Pressure-sensitive stroke: each segment drawn at the width recorded for its points. */
+function drawVariable(ctx: CanvasRenderingContext2D, s: Stroke, scale: number) {
+  ctx.strokeStyle = s.color;
+  const w = s.widths!;
+  for (let i = 1; i < s.points.length; i++) {
+    const [x0, y0] = s.points[i - 1];
+    const [x1, y1] = s.points[i];
+    ctx.lineWidth = ((w[i - 1] + w[i]) / 2) * scale;
+    ctx.beginPath();
+    ctx.moveTo(x0 * scale, y0 * scale);
+    ctx.lineTo(x1 * scale, y1 * scale);
+    ctx.stroke();
+  }
+}
+
+/**
+ * Stylus width for a pointer event: heavier with pressure, broader when the pencil is tilted
+ * (shading with the side of an Apple Pencil / S Pen).
+ */
+export function stylusWidth(e: { pressure?: number; tiltX?: number; tiltY?: number; pointerType?: string }, base: number): number {
+  if (e.pointerType !== 'pen') return base;
+  const p = e.pressure && e.pressure > 0 ? e.pressure : 0.5;
+  const tilt = Math.min(1, Math.hypot(e.tiltX ?? 0, e.tiltY ?? 0) / 70);
+  return base * (0.55 + p * 0.9) * (1 + tilt * 0.8);
 }

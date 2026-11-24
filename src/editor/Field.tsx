@@ -1,4 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { speechEnabled } from '../lib/platform';
+
+const SPEECH = speechEnabled();
 import { useEditor } from './context';
 import { transliterateWord, canTransliterate, isDictionaryWord } from '../lib/translit';
 import { detectScript } from '../lib/screenplay';
@@ -355,7 +358,7 @@ export function Field(p: Props) {
         activeConvRef.current = null;
       }
     }
-    if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 's') {
+    if (SPEECH && e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 's') {
       e.preventDefault();
       const selStart = t.selectionStart;
       const selEnd = t.selectionEnd;

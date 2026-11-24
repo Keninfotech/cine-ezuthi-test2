@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { speechEnabled } from '../lib/platform';
 import type { Lang, Stroke } from '../lib/types';
 import { LANG_LABEL, LANG_NATIVE } from '../lib/types';
 import { applyScratch, isScratchOut } from '../lib/ink';
@@ -269,7 +270,7 @@ export function HandwritingPad({ onClose }: { onClose: () => void }) {
           <button className="icon" onClick={cycleHeight} title={`Pad size (${padHeight}px)`} aria-label="Resize pad">
             ↕ {padHeight >= 300 ? 'Max' : padHeight >= 240 ? 'Med' : 'Std'}
           </button>
-          {Speech && (
+          {Speech && speechEnabled() && (
             <button className={'icon' + (listening ? ' rec' : '')} onClick={toggleDictation} title="Dictate dialogue" aria-label="Dictate">
               🎙
             </button>
