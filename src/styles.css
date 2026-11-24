@@ -3537,6 +3537,20 @@ button, a, [role="button"] { -webkit-tap-highlight-color: transparent; }
 .notepad-mode .tablet-fullpage-canvas {
   touch-action: pan-y;
 }
+/* room for the floating pen toolbar so it never covers the first scene heading */
+.notepad-mode .page {
+  padding-top: 104px;
+}
+.tablet-floating-toolbar button,
+.tablet-floating-toolbar select,
+.tablet-floating-toolbar > span {
+  white-space: nowrap;
+}
+.notepad-mode .page,
+.notepad-mode .page * {
+  /* no iOS text-selection loupe / callout while writing with the Pencil */
+  -webkit-touch-callout: none;
+}
 .native-app,
 .native-app body {
   /* no rubber-band bounce or text-selection callouts while writing with the pen */

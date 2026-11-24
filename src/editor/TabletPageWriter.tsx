@@ -371,9 +371,25 @@ export function TabletPageWriter({
     const pageEl = pageRef.current;
     if (!pageEl) return;
 
+    // toolbar, candidate chips and other controls stay tappable with the pen
+    const onControl = (t: EventTarget | null) =>
+      t instanceof Element && !!t.closest('.tablet-floating-toolbar, .tablet-floating-candidates, button, select, a, input');
+
+    // iPad Safari: a Pencil touch would otherwise scroll the page (cancelling the stroke) or start
+    // Scribble. Fingers are untouched, so they still scroll.
+    const onTouch = (e: TouchEvent) => {
+      if (onControl(e.target)) return;
+      for (const t of Array.from(e.changedTouches)) {
+        if ((t as Touch & { touchType?: string }).touchType === 'stylus') {
+          e.preventDefault();
+          return;
+        }
+      }
+    };
+
     const onPointerDown = (e: PointerEvent) => {
       // ONLY trigger inking for stylus / pen (Apple Pencil)
-      if (e.pointerType !== 'pen') return;
+      if (e.pointerType !== 'pen' || onControl(e.target)) return;
 
       e.preventDefault();
       try { pageEl.setPointerCapture(e.pointerId); } catch {}
@@ -390,7 +406,8 @@ export function TabletPageWriter({
       const live = liveStroke.current;
       if (!live) return;
       const r = pageEl.getBoundingClientRect();
-      const evs = (e.getCoalescedEvents?.() ?? [e]) as PointerEvent[];
+      const co = e.getCoalescedEvents?.();
+      const evs = co && co.length ? co : [e];
       const canvas = canvasRef.current;
       const ctx = canvas ? ctx2d(canvas) : null;
       for (const ev of evs) {
@@ -438,12 +455,16 @@ export function TabletPageWriter({
       scheduleCommit();
     };
 
+    pageEl.addEventListener('touchstart', onTouch, { passive: false });
+    pageEl.addEventListener('touchmove', onTouch, { passive: false });
     pageEl.addEventListener('pointerdown', onPointerDown);
     pageEl.addEventListener('pointermove', onPointerMove);
     pageEl.addEventListener('pointerup', onPointerUp);
     pageEl.addEventListener('pointercancel', onPointerUp);
 
     return () => {
+      pageEl.removeEventListener('touchstart', onTouch);
+      pageEl.removeEventListener('touchmove', onTouch);
       pageEl.removeEventListener('pointerdown', onPointerDown);
       pageEl.removeEventListener('pointermove', onPointerMove);
       pageEl.removeEventListener('pointerup', onPointerUp);
@@ -530,7 +551,10 @@ export function TabletPageWriter({
           zIndex: 20,
           margin: '0 auto',
           width: 'fit-content',
+          maxWidth: 'calc(100% - 16px)',
           display: 'flex',
+          flexWrap: 'wrap',
+          justifyContent: 'center',
           alignItems: 'center',
           gap: 6,
           padding: '6px 12px',
@@ -546,7 +570,7 @@ export function TabletPageWriter({
       >
         <span style={{ display: 'flex', alignItems: 'center', gap: 5, color: '#D5A64A', fontWeight: 600 }}>
           <span style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#4CAF50' }} />
-          ✍️ Pencil on Page
+          ✍️ Pencil
         </span>
 
         <span style={{ color: '#495066' }}>|</span>
