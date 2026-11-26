@@ -7,6 +7,7 @@ import { isScratchOut, applyScratch, drawStrokes, stylusWidth } from '../lib/ink
 /** 'convert': handwriting becomes formatted screenplay text on pause. 'raw': ink stays on the page as written. */
 type InkMode = 'convert' | 'raw';
 const MODE_KEY = 'cine_tablet_ink_mode';
+const FINGER_KEY = 'cine_tablet_finger_draw';
 const loadMode = (): InkMode => {
   try {
     return localStorage.getItem(MODE_KEY) === 'raw' ? 'raw' : 'convert';
@@ -67,6 +68,18 @@ export function TabletPageWriter({
   const [floatingCands, setFloatingCands] = useState<FloatingCandidates | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [inkMode, setInkModeState] = useState<InkMode>(loadMode);
+  /** no Apple Pencil: let one finger write (two fingers still scroll) */
+  const [fingerDraw, setFingerDrawState] = useState(() => {
+    try { return localStorage.getItem(FINGER_KEY) === '1'; } catch { return false; }
+  });
+  const fingerRef = useRef(fingerDraw);
+  fingerRef.current = fingerDraw;
+  const setFingerDraw = (v: boolean) => {
+    setFingerDrawState(v);
+    try { localStorage.setItem(FINGER_KEY, v ? '1' : '0'); } catch {}
+  };
+  const penSeen = useRef(false);
+  const hintShown = useRef(false);
   const inkModeRef = useRef(inkMode);
   inkModeRef.current = inkMode;
   const setInkMode = (m: InkMode) => {
@@ -80,6 +93,7 @@ export function TabletPageWriter({
 
   const strokesRef = useRef<Stroke[]>([]);
   const liveStroke = useRef<Stroke | null>(null);
+  const livePointer = useRef<{ id: number; type: string }>({ id: -1, type: '' });
   const commitTimer = useRef<number | null>(null);
   const lastInsertedType = useRef<ElementType | 'heading'>('action');
 
@@ -379,6 +393,11 @@ export function TabletPageWriter({
     // Scribble. Fingers are untouched, so they still scroll.
     const onTouch = (e: TouchEvent) => {
       if (onControl(e.target)) return;
+      // finger writing: one finger draws, so stop it scrolling; two fingers scroll as usual
+      if (fingerRef.current && e.type === 'touchmove' && e.touches.length === 1) {
+        e.preventDefault();
+        return;
+      }
       for (const t of Array.from(e.changedTouches)) {
         if ((t as Touch & { touchType?: string }).touchType === 'stylus') {
           e.preventDefault();
@@ -388,8 +407,29 @@ export function TabletPageWriter({
     };
 
     const onPointerDown = (e: PointerEvent) => {
-      // ONLY trigger inking for stylus / pen (Apple Pencil)
-      if (e.pointerType !== 'pen' || onControl(e.target)) return;
+      if (onControl(e.target)) return;
+      if (e.pointerType === 'pen') penSeen.current = true;
+      if (e.pointerType === 'touch') {
+        if (liveStroke.current) {
+          // a second finger means "scroll": drop the stroke the first finger started.
+          // A palm landing while the Pencil writes is simply ignored.
+          if (livePointer.current.type === 'touch') {
+            liveStroke.current = null;
+            redraw();
+          }
+          return;
+        }
+        if (!fingerRef.current) {
+          if (!penSeen.current && !hintShown.current) {
+            hintShown.current = true;
+            setStatusMsg('No Apple Pencil? Tap ✋ Finger to write with your finger');
+            setTimeout(() => setStatusMsg(null), 5000);
+          }
+          return;
+        }
+      } else if (e.pointerType !== 'pen') {
+        return; // mouse clicks pass through to the text
+      }
 
       e.preventDefault();
       try { pageEl.setPointerCapture(e.pointerId); } catch {}
@@ -399,12 +439,13 @@ export function TabletPageWriter({
       const pt: [number, number, number] = [e.clientX - r.left, e.clientY - r.top, Math.round(e.timeStamp)];
       const width = stylusWidth(e, 2.4);
       liveStroke.current = { color: '#14151D', width, points: [pt], widths: [width] };
+      livePointer.current = { id: e.pointerId, type: e.pointerType };
       redraw();
     };
 
     const onPointerMove = (e: PointerEvent) => {
       const live = liveStroke.current;
-      if (!live) return;
+      if (!live || e.pointerId !== livePointer.current.id) return; // palm / other fingers
       const r = pageEl.getBoundingClientRect();
       const co = e.getCoalescedEvents?.();
       const evs = co && co.length ? co : [e];
@@ -431,7 +472,7 @@ export function TabletPageWriter({
     };
 
     const onPointerUp = (e: PointerEvent) => {
-      if (!liveStroke.current) return;
+      if (!liveStroke.current || e.pointerId !== livePointer.current.id) return;
       try { pageEl.releasePointerCapture(e.pointerId); } catch {}
       const s = liveStroke.current;
       liveStroke.current = null;
@@ -600,6 +641,24 @@ export function TabletPageWriter({
             </button>
           ))}
         </div>
+
+        <button
+          type="button"
+          aria-pressed={fingerDraw}
+          onClick={() => setFingerDraw(!fingerDraw)}
+          title={fingerDraw ? 'One finger writes, two fingers scroll' : 'Write with your finger (no Apple Pencil)'}
+          style={{
+            background: fingerDraw ? '#496FAF' : 'transparent',
+            color: fingerDraw ? '#fff' : '#A2A8B8',
+            border: '1px solid #303344',
+            borderRadius: 12,
+            padding: '2px 8px',
+            fontSize: 12,
+            cursor: 'pointer',
+          }}
+        >
+          ✋ Finger
+        </button>
 
         <span style={{ color: '#495066' }}>|</span>
 

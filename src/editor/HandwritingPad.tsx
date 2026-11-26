@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { speechEnabled } from '../lib/platform';
+import { speechEnabled, TABLET_BUILD } from '../lib/platform';
 import type { Lang, Stroke } from '../lib/types';
 import { LANG_LABEL, LANG_NATIVE } from '../lib/types';
 import { applyScratch, isScratchOut } from '../lib/ink';
@@ -89,7 +89,9 @@ export function HandwritingPad({ onClose }: { onClose: () => void }) {
     const ink = strokesRef.current;
     if (!ink.length) return;
     const pref = settings.onlineRecognition;
-    const allowOnline = allowOverride ?? pref === 'on';
+    // The tablet build has no browser engine to fall back to on iPad Safari (the installed app uses
+    // ML Kit first), so online recognition is simply on there instead of asking.
+    const allowOnline = allowOverride ?? (pref === 'on' || TABLET_BUILD);
     setBusy(true);
     setError(null);
     try {

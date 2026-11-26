@@ -91,7 +91,7 @@ export function InkCanvas({ strokes, onStroke, onStrokeStart, color = '#111', wi
       onPointerDown={(e) => {
         if (reject(e) || e.button > 0) return;
         e.preventDefault();
-        canvas.current!.setPointerCapture(e.pointerId);
+        try { canvas.current!.setPointerCapture(e.pointerId); } catch {}
         onStrokeStart?.();
         const w = e.pointerType === 'pen' && e.pressure ? width * (0.6 + e.pressure * 0.8) : width;
         live.current = { color, width: w / scale(), points: [point(e)] };
@@ -99,7 +99,8 @@ export function InkCanvas({ strokes, onStroke, onStrokeStart, color = '#111', wi
       }}
       onPointerMove={(e) => {
         if (!live.current) return;
-        const evs = (e.nativeEvent.getCoalescedEvents?.() ?? [e.nativeEvent]) as PointerEvent[];
+        const co = e.nativeEvent.getCoalescedEvents?.();
+        const evs = co && co.length ? co : [e.nativeEvent];
         for (const ev of evs) live.current.points.push(point(ev));
         redraw();
       }}
