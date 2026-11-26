@@ -55,7 +55,7 @@
     <!-- scene voice memos (recorded audio notes; there is no speech-to-text in this app) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
-    <!-- exports into Documents/Cine Ezhuthu on Android 9 and older -->
+    <!-- exports into Documents/Scenoraa on Android 9 and older -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
 </manifest>

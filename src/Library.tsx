@@ -8,6 +8,7 @@ import { Modal } from './ui/Modal';
 import { pageCount, DEFAULT_CALIBRATION } from './lib/screenplay';
 import { LANG_EXAMPLES } from './lib/langExamples';
 import { TranslateDialog } from './editor/Dialogs';
+import { ScenoraaMark } from './ScenoraaMark';
 
 export function Library({
   onOpen,
@@ -78,17 +79,11 @@ export function Library({
       <header className="lib-head">
         <div className="brand">
           <div className="brand-logo" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 19l7-7 3 3-7 7-3-3z"/>
-              <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/>
-              <path d="M2 2l7.586 7.586"/>
-              <circle cx="11" cy="11" r="1.5"/>
-            </svg>
+            <ScenoraaMark size={30} />
           </div>
           <div className="brand-copy">
             <div className="brand-title-row">
-              <h1 className="brand-name">Cine Ezhuthu</h1>
-              <span className="brand-scripts">സിനി എഴുത്ത് · సినీ எழுத்து · సినీ రాత · ಸಿನೆ ಬರಹ · सिने लेखन · ସିନେ ଲେଖା</span>
+              <h1 className="brand-name">Scenoraa</h1>
             </div>
             <p className="brand-tagline">Pen-first screenplay writing workspace for Indian regional cinema</p>
           </div>
@@ -250,7 +245,7 @@ export function Welcome({ onDone, onSample }: { onDone: () => void; onSample: ()
       t: 'Keep your pen.',
       b: (
         <>
-          <p>Cine Ezhuthu turns handwriting in <b>Malayalam</b>, <b>Tamil</b>, <b>Telugu</b>, <b>Kannada</b>, <b>Hindi</b>, <b>Odia</b>, or <b>English</b> into typed text in the same language, then lays it out as a proper screenplay.</p>
+          <p>Scenoraa turns handwriting in <b>Malayalam</b>, <b>Tamil</b>, <b>Telugu</b>, <b>Kannada</b>, <b>Hindi</b>, <b>Odia</b>, or <b>English</b> into typed text in the same language, then lays it out as a proper screenplay.</p>
           <p className="muted">No translation. Write in your native language, get a formatted screenplay.</p>
         </>
       ),

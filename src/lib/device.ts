@@ -1,5 +1,5 @@
 /**
- * Device detection helpers for Cine Ezhuthu.
+ * Device detection helpers for Scenoraa.
  * Distinguishes tablet devices (iPad, Android tablets) from desktop computers
  * so full-page Apple Pencil writing is enabled specifically on tablets.
  */

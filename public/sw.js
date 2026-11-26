@@ -1,6 +1,6 @@
-// Cine Ezhuthu offline service worker: app shell + bundled fonts are cached so the app opens with no network.
-const CACHE = 'cine-ezhuthu-v3';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png'];
+// Scenoraa offline service worker: app shell + bundled fonts are cached so the app opens with no network.
+const CACHE = 'scenoraa-v4';
+const SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './apple-touch-icon.png'];
 
 // Precache the shell AND the hashed JS/CSS bundles referenced by index.html. Before, the bundles
 // were only cached lazily, so a phone that installed the app and went offline straight away

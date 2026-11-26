@@ -1,7 +1,7 @@
 /**
  * JavaScript side of the native "MLKitDigitalInk" Capacitor plugin.
  *
- * Native code: android/app/src/main/java/com/cineezhuthu/app/MLKitDigitalInkPlugin.java
+ * Native code: android/app/src/main/java/com/scenoraa/app/MLKitDigitalInkPlugin.java
  *              ios/App/App/MLKitDigitalInkPlugin.swift
  *
  * Google ML Kit Digital Ink recognises handwriting fully on the device. Each language needs its

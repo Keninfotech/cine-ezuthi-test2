@@ -1,8 +1,8 @@
-# Cine Ezhuthu (സിനി എഴുത്ത്)
+# Scenoraa (സിനി എഴുത്ത്)
 
 ### Your handwriting. Your language. Your screenplay.
 
-Cine Ezhuthu is an offline-first, pen-first screenplay writing application designed for Malayalam and Tamil writers.
+Scenoraa is an offline-first, pen-first screenplay writing application designed for Malayalam and Tamil writers.
 
 Write naturally using an Apple Pencil, Samsung S Pen, stylus or keyboard. Your handwriting is converted into editable text in the same language and automatically formatted into a professional screenplay.
 
@@ -12,7 +12,7 @@ No translation. No unnecessary typing. Just your story.
 
 ## Overview
 
-Cine Ezhuthu bridges the gap between traditional handwriting and digital screenwriting by combining handwriting recognition, native-language transliteration and intelligent screenplay formatting.
+Scenoraa bridges the gap between traditional handwriting and digital screenwriting by combining handwriting recognition, native-language transliteration and intelligent screenplay formatting.
 
 Built as an installable Progressive Web App (PWA), it works across tablets, laptops and touch-enabled devices.
 
@@ -84,7 +84,7 @@ Built as an installable Progressive Web App (PWA), it works across tablets, lapt
 
 ## Handwriting Recognition
 
-Cine Ezhuthu uses a modular recognition architecture with interchangeable engines.
+Scenoraa uses a modular recognition architecture with interchangeable engines.
 
 - **On-device:** W3C Handwriting Recognition API where supported.
 - **Online fallback:** Google handwriting service (optional).
@@ -180,7 +180,7 @@ cine-ezhuthu/
 
 ## Vision
 
-Cine Ezhuthu aims to make digital screenwriting accessible to regional-language filmmakers.
+Scenoraa aims to make digital screenwriting accessible to regional-language filmmakers.
 
 Writers should be able to think, write and create in their own language without adapting to English-first writing tools.
 
@@ -188,7 +188,7 @@ Writers should be able to think, write and create in their own language without 
 
 ---
 
-**Project:** Cine Ezhuthu – സിനി എഴുത്ത്  
+**Project:** Scenoraa – സിനി എഴുത്ത്  
 **Category:** AI-assisted Screenwriting  
 **Languages:** Malayalam and Tamil  
 **Platform:** Progressive Web App  

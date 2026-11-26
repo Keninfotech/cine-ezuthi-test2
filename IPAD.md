@@ -1,10 +1,10 @@
-# Cine Ezhuthu — iPad & Apple Pencil Guide
+# Scenoraa — iPad & Apple Pencil Guide
 
 ## 1. Overview & Objectives
 
-Cine Ezhuthu is an offline-first, pen-first screenplay editor tailored for Malayalam, Tamil, Telugu, and Kannada screenwriters and filmmakers.
+Scenoraa is an offline-first, pen-first screenplay editor tailored for Malayalam, Tamil, Telugu, and Kannada screenwriters and filmmakers.
 
-This document details the architectural adaptations, UX enhancements, touch interactions, and native integration pathways implemented to make Cine Ezhuthu a top-tier writing experience on Apple iPad (iPadOS 17+, Safari, Home Screen PWA, and Capacitor iOS builds) using Apple Pencil and finger touch.
+This document details the architectural adaptations, UX enhancements, touch interactions, and native integration pathways implemented to make Scenoraa a top-tier writing experience on Apple iPad (iPadOS 17+, Safari, Home Screen PWA, and Capacitor iOS builds) using Apple Pencil and finger touch.
 
 ---
 
@@ -63,7 +63,7 @@ This document details the architectural adaptations, UX enhancements, touch inte
 
 ## 3. Native Capacitor iOS Upgrade Pathway
 
-To provide **100% offline handwriting recognition** on iOS without network requests, Cine Ezhuthu includes a Capacitor bridge configuration:
+To provide **100% offline handwriting recognition** on iOS without network requests, Scenoraa includes a Capacitor bridge configuration:
 
 - Configuration: [`capacitor.config.ts`](file:///c:/Users/Sunith%20K/OneDrive/Documents/projects/cine-ezhuthu/capacitor.config.ts)
 - Engine Slot: `capacitorMlKitRecognizer` in [`src/lib/recognizer.ts`](file:///c:/Users/Sunith%20K/OneDrive/Documents/projects/cine-ezhuthu/src/lib/recognizer.ts)
@@ -91,7 +91,7 @@ Execute the following test battery on a physical iPad running iPadOS 17 or 18:
 | 8 | **Touch Reorder** | On the Card Board or Scene list, drag cards using handles or tap Move Up / Move Down buttons. | Dragging works without page scroll jitter; non-drag buttons move cards by 1 position. | [ ] |
 | 9 | **Share Sheet Export** | Tap Export $\to$ Fountain / PDF $\to$ Share. | iOS native Share Sheet appears; "Save to Files" and "AirDrop" successfully receive file. | [ ] |
 | 10 | **Orientation Transition** | Rotate iPad between Landscape and Portrait. | Layout dynamically switches between 3-pane docked and slide-over drawers; no caret loss. | [ ] |
-| 11 | **Split View / Slide Over** | Drag another app into Split View (1/2, 1/3) and Slide Over (320px). | Cine Ezhuthu adapts to compact layout; no horizontal scrollbar or clipped actions. | [ ] |
+| 11 | **Split View / Slide Over** | Drag another app into Split View (1/2, 1/3) and Slide Over (320px). | Scenoraa adapts to compact layout; no horizontal scrollbar or clipped actions. | [ ] |
 | 12 | **Offline Airplane Mode** | Enable Airplane Mode in Control Center and reload the app. | App opens instantly from Service Worker; IndexedDB scripts remain fully editable. | [ ] |
 | 13 | **Home Screen PWA** | In Safari, tap Share $\to$ "Add to Home Screen" $\to$ Open icon from Home Screen. | Launches in standalone mode without Safari URL bar; status bar and safe areas blend cleanly. | [ ] |
 
@@ -104,10 +104,10 @@ Execute the following test battery on a physical iPad running iPadOS 17 or 18:
    - *Mitigation*: We provide an online Google Handwriting IME fallback with user permission and offline stroke queueing, alongside an App Store Capacitor native path with ML Kit Digital Ink.
 2. **iPadOS Scribble Limitations**:
    - *Limitation*: System-level iPadOS Scribble supports English, Chinese, and select Latin scripts, but lacks native support for Malayalam, Tamil, Telugu, and Kannada.
-   - *Mitigation*: Cine Ezhuthu's custom handwriting pad provides native Indic script recognition directly within the web app.
+   - *Mitigation*: Scenoraa's custom handwriting pad provides native Indic script recognition directly within the web app.
 3. **Audio MIME Types in WebKit**:
    - *Limitation*: Safari does not support `audio/webm;codecs=opus` recording via MediaRecorder.
-   - *Mitigation*: Cine Ezhuthu dynamically selects `audio/mp4` or `audio/aac` on iOS devices.
+   - *Mitigation*: Scenoraa dynamically selects `audio/mp4` or `audio/aac` on iOS devices.
 4. **Safari IndexedDB Eviction Policy**:
    - *Limitation*: Safari may evict website data if device storage runs critically low after 7 days of inactivity if not marked persistent.
    - *Mitigation*: The app calls `navigator.storage.persist()` on boot and presents periodic backup reminders to export screenplay `.fountain` or `.json` backups.

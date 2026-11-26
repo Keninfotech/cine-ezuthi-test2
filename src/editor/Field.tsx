@@ -439,6 +439,7 @@ export function Field(p: Props) {
         spellCheck={!ctx.translit}
         lang={ctx.lang}
         inputMode={ctx.penMode ? 'none' : 'text'}
+        readOnly={ctx.notepad}
         autoCapitalize="off"
         autoCorrect="off"
         autoComplete="off"

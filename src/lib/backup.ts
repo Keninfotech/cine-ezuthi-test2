@@ -55,7 +55,7 @@ export async function encryptJSON(obj: unknown, pass: string): Promise<Blob> {
 
 export async function decryptJSON<T>(file: Blob, pass: string): Promise<T> {
   const buf = new Uint8Array(await file.arrayBuffer());
-  if (dec.decode(buf.slice(0, 5)) !== 'CINE1') throw new Error('Not a Cine Ezhuthu backup file');
+  if (dec.decode(buf.slice(0, 5)) !== 'CINE1') throw new Error('Not a Scenoraa backup file');
   const salt = buf.slice(5, 21), iv = buf.slice(21, 33), ct = buf.slice(33);
   const key = await deriveKey(pass, salt);
   try {

@@ -1,4 +1,4 @@
-package com.cineezhuthu.app;
+package com.scenoraa.app;
 
 import android.content.Context;
 import android.print.PrintAttributes;
@@ -32,7 +32,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Google ML Kit Digital Ink Recognition for Cine Ezhuthu.
+ * Google ML Kit Digital Ink Recognition for Scenoraa.
  *
  * Handwriting is recognised entirely on the device. Each language model (~20 MB) is downloaded
  * once by downloadModel(); after that recognize() needs no network at all.

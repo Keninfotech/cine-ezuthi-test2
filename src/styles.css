@@ -1,5 +1,5 @@
 /* ==========================================================================
-   CINE EZHUTHU · PROFESSIONAL SCREENPLAY STUDIO
+   SCENORAA · PROFESSIONAL SCREENPLAY STUDIO
    Sophisticated editorial interface for screenwriters & directors.
    ========================================================================== */
 
@@ -118,7 +118,7 @@
 }
 
 [data-theme="light"] .brand-logo {
-  background: var(--bg-surface);
+  background: #fff;
   border-color: var(--line);
 }
 
@@ -555,8 +555,9 @@ textarea.input {
 .brand-logo {
   width: 44px;
   height: 44px;
-  border-radius: 8px;
-  background: #1C1E2B;
+  border-radius: 10px;
+  /* white tile, same as the Scenoraa app icon */
+  background: #fff;
   border: 1px solid #32364A;
   color: var(--gold);
   display: flex;
@@ -1395,6 +1396,20 @@ button.big {
 
 .elbar::-webkit-scrollbar {
   display: none;
+}
+/* 12.9" iPad portrait (1024px): tighten the stage ladder so the whole top bar fits */
+@media (max-width: 1099px) {
+  .stage-ladder-nav button {
+    padding: 4px 6px;
+  }
+}
+/* tablets: wrap onto a second row instead of hiding buttons off the right edge */
+@media (min-width: 600px) {
+  .elbar {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    row-gap: 2px;
+  }
 }
 
 .elbar button {
@@ -3197,22 +3212,35 @@ button.big {
     width: 320px;
   }
 
+  .desktop-only {
+    display: block;
+  }
+
+  .drawer-overlay {
+    display: none !important;
+  }
+}
+
+/*
+ * Full tool row only on wide desktop screens. iPads in landscape (1133–1366px) use the ••• More
+ * menu instead, otherwise the top bar is wider than the screen and its last buttons are cut off.
+ */
+.topbar-desktop-tools {
+  display: none;
+}
+.topbar-utilities .more-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+@media (min-width: 1440px) {
   .topbar-desktop-tools {
     display: flex;
     align-items: center;
     gap: 4px;
   }
-
-  .desktop-only {
-    display: block;
-  }
-
-  .more-btn {
+  .topbar-utilities .more-btn {
     display: none;
-  }
-
-  .drawer-overlay {
-    display: none !important;
   }
 }
 
@@ -3333,7 +3361,7 @@ button.big {
   .topbar-btn {
     min-height: 44px;
     min-width: 44px;
-    padding: 8px 12px;
+    padding: 8px 9px;
   }
 
   .button-pair .icon {

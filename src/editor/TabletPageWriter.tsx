@@ -3,6 +3,7 @@ import type { ElementType, Lang, Script, Stroke } from '../lib/types';
 import type { ScriptOps } from './useScriptState';
 import { pickRecognizer } from '../lib/recognizer';
 import { isScratchOut, applyScratch, drawStrokes, stylusWidth } from '../lib/ink';
+import { devlog } from '../lib/devlog';
 
 /** 'convert': handwriting becomes formatted screenplay text on pause. 'raw': ink stays on the page as written. */
 type InkMode = 'convert' | 'raw';
@@ -222,10 +223,18 @@ export function TabletPageWriter({
       const centerX = (minX + maxX) / 2;
       const centerY = (minY + maxY) / 2;
 
+      // Send the word as if it were written in its own box: page coordinates (hundreds or thousands
+      // of px down the page) outside the declared writing area make the recogniser misjudge size
+      // and position, which hurts accuracy badly for Indic scripts (vowel signs, dots, small loops).
+      const MARGIN = 24;
+      const local: Stroke[] = strokesToConvert.map((s) => ({
+        ...s,
+        points: s.points.map(([x, y, t]) => [x - minX + MARGIN, y - minY + MARGIN, t] as [number, number, number]),
+      }));
       const rec = await pickRecognizer(activeLang, true);
-      const res = await rec.recognize(strokesToConvert, activeLang, {
-        width: Math.max(200, maxX - minX),
-        height: Math.max(100, maxY - minY),
+      const res = await rec.recognize(local, activeLang, {
+        width: Math.round(maxX - minX + MARGIN * 2),
+        height: Math.round(maxY - minY + MARGIN * 2),
       });
 
       const candidates = res.candidates;
@@ -360,9 +369,11 @@ export function TabletPageWriter({
         blockType: detectedType === 'heading' ? 'action' : detectedType,
       });
 
+      devlog('inserted', { as: detectedType, text: formattedText, wroteOverExisting });
       setStatusMsg(`✓ Converted directly as ${detectedType.toUpperCase()}`);
       setTimeout(() => setStatusMsg(null), 3000);
     } catch (err) {
+      devlog('convert-error', { msg: (err as Error).message });
       setStatusMsg((err as Error).message || 'Recognition error');
       setTimeout(() => setStatusMsg(null), 3500);
     } finally {
@@ -476,6 +487,7 @@ export function TabletPageWriter({
       try { pageEl.releasePointerCapture(e.pointerId); } catch {}
       const s = liveStroke.current;
       liveStroke.current = null;
+      devlog('page-stroke', { via: e.type, points: s.points.length, mode: inkModeRef.current, pending: strokesRef.current.length });
 
       if (inkModeRef.current === 'raw') {
         commitRaw(s);

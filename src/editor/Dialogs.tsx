@@ -776,7 +776,7 @@ export function VoiceHelpDialog({ lang, onClose }: { lang: Lang; onClose: () => 
 
         <h4>Automatic Phonetic Fallback</h4>
         <p className="muted small">
-          Cine Ezhuthu automatically adapts your {langName} screenplay phonetically into Hindi or English voices so you can listen right now without installing anything!
+          Scenoraa automatically adapts your {langName} screenplay phonetically into Hindi or English voices so you can listen right now without installing anything!
         </p>
 
         <h4>To Install Native {langName} Voice on Windows 10 / 11:</h4>
@@ -1063,7 +1063,7 @@ export function TTSDialog({
           </label>
         ) : (
           <div className="tts-notice small" style={{ marginTop: '8px', padding: '8px 10px', borderRadius: '4px' }}>
-            ℹ️ No native {LANG_LABEL[targetLang]} voice installed on this device. Cine Ezhuthu will read using an intelligent phonetic voice fallback (e.g. Hindi/English).
+            ℹ️ No native {LANG_LABEL[targetLang]} voice installed on this device. Scenoraa will read using an intelligent phonetic voice fallback (e.g. Hindi/English).
           </div>
         )}
 

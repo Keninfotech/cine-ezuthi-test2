@@ -207,15 +207,15 @@ function blobToBase64(blob: Blob): Promise<string> {
 }
 
 /**
- * Installed tablet app: save into the device's Documents folder ("Cine Ezhuthu" in the iPad Files
- * app, Documents/Cine Ezhuthu on Android), then open the share sheet so it can go to Drive,
+ * Installed tablet app: save into the device's Documents folder ("Scenoraa" in the iPad Files
+ * app, Documents/Scenoraa on Android), then open the share sheet so it can go to Drive,
  * WhatsApp, Mail or another app.
  */
 async function saveNative(blob: Blob, filename: string): Promise<'shared' | 'downloaded'> {
   const { Filesystem, Directory } = await import('@capacitor/filesystem');
   const { Share } = await import('@capacitor/share');
   const data = await blobToBase64(blob);
-  const path = `Cine Ezhuthu/${filename}`;
+  const path = `Scenoraa/${filename}`;
   let uri: string;
   try {
     uri = (await Filesystem.writeFile({ path, data, directory: Directory.Documents, recursive: true })).uri;

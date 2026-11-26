@@ -1,6 +1,6 @@
-# Running Cine Ezhuthu on PC, Android and iPhone/iPad
+# Running Scenoraa on PC, Android and iPhone/iPad
 
-Cine Ezhuthu is an installable web app (PWA). One build runs on every platform.
+Scenoraa is an installable web app (PWA). One build runs on every platform.
 
 | Platform | Install | Phonetic typing | Dictation (speech → text) | Read aloud (text → speech) | Translate |
 |---|---|---|---|---|---|

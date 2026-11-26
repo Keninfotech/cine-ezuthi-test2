@@ -22,6 +22,11 @@ export interface EditorCtx {
   setActive: (a: ActiveField) => void;
   /** pad open → suppress on-screen keyboard so the pen can drive the caret */
   penMode: boolean;
+  /**
+   * tablet notepad (Page Writing) is on: script lines are read-only so iPad Scribble does not grab
+   * the Apple Pencil and type into them itself; the ⌨️ Type button switches back to editing.
+   */
+  notepad?: boolean;
   translit: boolean;
   lang: Lang;
   characters: string[];

@@ -121,7 +121,7 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
 
   const ctx: EditorCtx = {
     script, settings, updateSettings: onSettings, ops, focusReq, requestFocus, active, setActive,
-    penMode: padOpen || (isTabDevice && pagePenMode), translit, lang: script.language, characters, locations,
+    penMode: padOpen || (isTabDevice && pagePenMode), notepad: isTabDevice && pagePenMode, translit, lang: script.language, characters, locations,
     ttsLang, setTtsLang, ttsState,
   };
 
@@ -366,7 +366,6 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
               {issues > 0 && <span className="badge mini">{issues}</span>}
             </button>
             <div className="topbar-desktop-tools">
-              <button className="tb topbar-btn" onClick={() => setDialog('translate')} title="Translate script to another language">🌐 Translate</button>
               <button className="tb topbar-btn" onClick={() => setDialog('characters')}>Characters</button>
               {stage === 'screenplay' && (
                 <button className="tb topbar-btn" onClick={() => setDialog('check')}>Check{issues > 0 && <span className="badge">{issues}</span>}</button>

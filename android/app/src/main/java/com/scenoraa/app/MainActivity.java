@@ -1,4 +1,4 @@
-package com.cineezhuthu.app;
+package com.scenoraa.app;
 
 import android.os.Bundle;
 

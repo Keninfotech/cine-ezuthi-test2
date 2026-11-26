@@ -12,6 +12,7 @@
 import type { Lang, Stroke } from './types';
 import { Capacitor } from '@capacitor/core';
 import { isNativeApp } from './platform';
+import { devlog } from './devlog';
 import { MLKitDigitalInk, MLKIT_TAG, toInkStrokes } from '../native/mlkitInk';
 
 export interface Recognition {
@@ -92,12 +93,23 @@ export const onlineRecognizer: Recognizer = {
     };
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 8000);
+    const xs = ink.flatMap((s) => s[0]), ys = ink.flatMap((s) => s[1]);
+    devlog('recognize', {
+      lang: BCP47[lang], area: body.requests[0].writing_guide, strokes: ink.length,
+      points: ink.map((s) => s[0].length), bbox: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
+      durationMs: Math.max(...ink.map((s) => s[2][s[2].length - 1] ?? 0)),
+    });
     try {
       const res = await fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal });
       if (!res.ok) throw new Error(`Recognition service returned ${res.status}`);
       const json = await res.json();
       if (json[0] !== 'SUCCESS') throw new Error('Recognition failed');
-      return { candidates: (json[1]?.[0]?.[1] ?? []) as string[], engine: this.name };
+      const candidates = (json[1]?.[0]?.[1] ?? []) as string[];
+      devlog('recognized', { candidates });
+      return { candidates, engine: this.name };
+    } catch (e) {
+      devlog('recognize-error', { msg: (e as Error).message });
+      throw e;
     } finally {
       clearTimeout(timer);
     }

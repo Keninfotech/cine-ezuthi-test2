@@ -3,7 +3,7 @@ import Capacitor
 
 /**
  The app's web view controller (set as the custom class in Main.storyboard).
- Registers Cine Ezhuthu's own native plugins, which live in this app target rather than npm.
+ Registers Scenoraa's own native plugins, which live in this app target rather than npm.
  */
 class CineBridgeViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {

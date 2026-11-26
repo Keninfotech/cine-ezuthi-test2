@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Cine Ezhuthu</string>
-    <string name="title_activity_main">Cine Ezhuthu</string>
-    <string name="package_name">com.cineezhuthu.app</string>
-    <string name="custom_url_scheme">com.cineezhuthu.app</string>
+    <string name="app_name">Scenoraa</string>
+    <string name="title_activity_main">Scenoraa</string>
+    <string name="package_name">com.scenoraa.app</string>
+    <string name="custom_url_scheme">com.scenoraa.app</string>
 </resources>

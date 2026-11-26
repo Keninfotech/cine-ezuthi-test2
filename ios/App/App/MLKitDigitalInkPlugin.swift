@@ -5,7 +5,7 @@ import MLKitCommon
 import MLKitDigitalInkRecognition
 
 /**
- Google ML Kit Digital Ink Recognition for Cine Ezhuthu (iPad + Apple Pencil).
+ Google ML Kit Digital Ink Recognition for Scenoraa (iPad + Apple Pencil).
 
  Handwriting is recognised entirely on the device. Each language model (~20 MB) is downloaded
  once with downloadModel(); after that recognize() needs no network at all.

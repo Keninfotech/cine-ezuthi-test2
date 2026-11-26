@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Cine Ezhuthu - System Integrity & Quality Audit Runner
+ * Scenoraa - System Integrity & Quality Audit Runner
  *
  * Runs a multi-stage validation pipeline:
  *  Stage 1: Unit & Boundary Edge Case Tests (Vitest)
@@ -24,7 +24,7 @@ const YELLOW = '\x1b[33m';
 const RESET = '\x1b[0m';
 
 console.log(`${BOLD}${CYAN}====================================================${RESET}`);
-console.log(`${BOLD}${CYAN}      CINE EZHUTHU — FULL INTEGRITY AUDIT           ${RESET}`);
+console.log(`${BOLD}${CYAN}        SCENORAA — FULL INTEGRITY AUDIT         ${RESET}`);
 console.log(`${BOLD}${CYAN}====================================================${RESET}\n`);
 
 const results = [];

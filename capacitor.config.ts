@@ -1,17 +1,17 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 /**
- * Cine Ezhuthu — native tablet app (iPad + Apple Pencil, Android tablets + S Pen / active stylus).
+ * Scenoraa — native tablet app (iPad + Apple Pencil, Android tablets + S Pen / active stylus).
  *
  * Build: `npm run cap:sync` (web build in tablet mode → copied into ios/ and android/), then
  * `npm run cap:ios` / `npm run cap:android` to open Xcode / Android Studio. See TABLET.md.
  *
  * Handwriting is recognised on the device by Google ML Kit Digital Ink through the app's own
- * "MLKitDigitalInk" plugin (android/app/src/main/java/com/cineezhuthu/app, ios/App/App).
+ * "MLKitDigitalInk" plugin (android/app/src/main/java/com/scenoraa/app, ios/App/App).
  */
 const config: CapacitorConfig = {
-  appId: 'com.cineezhuthu.app',
-  appName: 'Cine Ezhuthu',
+  appId: 'com.scenoraa.app',
+  appName: 'Scenoraa',
   webDir: 'dist',
   backgroundColor: '#14151D',
   ios: {

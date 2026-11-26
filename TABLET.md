@@ -1,4 +1,4 @@
-# Cine Ezhuthu — native tablet app (iPad · Android tablets)
+# Scenoraa — native tablet app (iPad · Android tablets)
 
 The same React app, packaged with **Capacitor 7** as an installed app for **iPad + Apple Pencil**
 and **Android tablets + S Pen / active stylus**. It opens on a full-page, legal-pad style
@@ -16,14 +16,14 @@ notepad where you write directly with the pen.
 
 | Path | What it is |
 |---|---|
-| `capacitor.config.ts` | App id `com.cineezhuthu.app`, name, edge-to-edge web view settings |
+| `capacitor.config.ts` | App id `com.scenoraa.app`, name, edge-to-edge web view settings |
 | `.env.tablet` | `VITE_TABLET=1` — the tablet build leaves out dictation and read-aloud |
 | `src/lib/platform.ts` | `isNativeApp()`, `speechEnabled()` |
 | `src/native/mlkitInk.ts` | JavaScript side of the `MLKitDigitalInk` plugin |
 | `src/lib/recognizer.ts` | Uses ML Kit first inside the app |
 | `src/editor/TabletPageWriter.tsx` | Full-page pen writing: **Ink → Text** or **Keep ink** mode, pressure + tilt, scratch-out |
 | `src/editor/HandwritingModels.tsx` | Settings → download each language's handwriting model |
-| `android/app/src/main/java/com/cineezhuthu/app/MLKitDigitalInkPlugin.java` | Android plugin (ML Kit + print) |
+| `android/app/src/main/java/com/scenoraa/app/MLKitDigitalInkPlugin.java` | Android plugin (ML Kit + print) |
 | `ios/App/App/MLKitDigitalInkPlugin.swift` | iOS plugin (ML Kit + AirPrint) |
 | `ios/App/App/CineBridgeViewController.swift` | Registers the iOS plugin |
 
@@ -117,7 +117,7 @@ The app is iPad-only (iPadOS 15.5+, needed by ML Kit) and supports landscape fir
 - Turn on airplane mode, open a script, write a word with the pen, pause → it becomes text.
 - Switch the toolbar to **Keep ink**, write, close and reopen the app → the ink is still there.
 - Export → PDF opens the print sheet (Save to Files / Save as PDF); Fountain and CSV appear in
-  Files → On My iPad → Cine Ezhuthu (Android: Documents/Cine Ezhuthu) and the share sheet opens.
+  Files → On My iPad → Scenoraa (Android: Documents/Scenoraa) and the share sheet opens.
 
 ## Notes
 
