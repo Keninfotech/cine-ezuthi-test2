@@ -5,15 +5,37 @@ const SHOTS = process.env.SHOTS_DIR ?? 'e2e/screenshots';
 fs.mkdirSync(SHOTS, { recursive: true });
 const shot = (page: Page, name: string) => page.screenshot({ path: `${SHOTS}/${name}.png` });
 
-/** Fake handwriting service: Malayalam candidates for ml, English for en. */
+/** Fake on-device W3C Handwriting API: Malayalam candidates for ml, English for en. */
 async function mockRecognizer(page: Page) {
   const calls: string[] = [];
-  await page.route('https://inputtools.google.com/**', async (route) => {
-    const body = JSON.parse(route.request().postData() ?? '{}');
-    const lang = body.requests[0].language;
-    calls.push(lang);
-    const cands = lang === 'en' ? ['hello', 'hallo'] : ['മഴ', 'മഴു', 'മാഴ'];
-    await route.fulfill({ json: ['SUCCESS', [['id', cands, [], {}]]] });
+  await page.exposeFunction('__recordHwCall', (lang: string) => calls.push(lang));
+  await page.addInitScript(() => {
+    (window as unknown as { HandwritingStroke?: unknown }).HandwritingStroke = class {
+      pts: unknown[] = [];
+      addPoint(p: unknown) { this.pts.push(p); }
+    };
+    Object.defineProperty(navigator, 'queryHandwritingRecognizer', {
+      configurable: true,
+      value: async () => ({}),
+    });
+    Object.defineProperty(navigator, 'createHandwritingRecognizer', {
+      configurable: true,
+      value: async (opts: { languages: string[] }) => {
+        const lang = opts.languages[0] ?? 'ml';
+        return {
+          startDrawing: () => ({
+            addStroke: () => {},
+            getPrediction: async () => {
+              await (window as unknown as { __recordHwCall: (l: string) => Promise<void> }).__recordHwCall(lang);
+              const cands = lang === 'en' ? ['hello', 'hallo'] : ['മഴ', 'മഴു', 'മാഴ'];
+              return cands.map((text) => ({ text }));
+            },
+            clear: () => {},
+          }),
+          finish: () => {},
+        };
+      },
+    });
   });
   return calls;
 }
@@ -40,7 +62,7 @@ test('full writing flow', async ({ page }) => {
   // --- onboarding
   await expect(page.getByRole('dialog', { name: 'Welcome' })).toBeVisible();
   await shot(page, '01-welcome');
-  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Next' }).click();
+  for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Next' }).click();
   await page.getByRole('button', { name: 'Open the sample' }).click();
   await expect(page.locator('.page textarea').first()).toHaveValue('INT. ചായക്കട - രാവിലെ');
   await page.waitForTimeout(300);
@@ -81,26 +103,21 @@ test('full writing flow', async ({ page }) => {
   await expect(page.locator('.scene')).toHaveCount(4);
   await expect(page.locator('.scene').last().locator('textarea').first()).toHaveValue('EXT. കാവു - രാത്രി');
 
-  // --- handwriting: pad → consent → text inserted → one-tap alternative
+  // --- handwriting: pad → on-device recognition → text inserted → one-tap alternative
   await page.getByRole('button', { name: '✍ Write by hand' }).click();
   await lastField(page).click();
   const canvas = page.locator('.pad-canvas');
   const box = (await canvas.boundingBox())!;
   await draw(page, box, [[60, 90], [80, 60], [100, 100], [120, 60], [140, 95]]);
   await draw(page, box, [[170, 60], [175, 110]]);
-  await expect(page.getByRole('dialog', { name: 'Allow online recognition' })).toBeVisible({ timeout: 4000 });
-  await shot(page, '04-consent');
-  await page.getByRole('button', { name: 'Allow' }).click();
-  await expect(lastField(page)).toHaveValue('മഴ');
-  await expect(page.locator('.cand')).toHaveCount(6); // 3 ml + 2 en + remove
+  await expect(lastField(page)).toHaveValue('മഴ', { timeout: 5000 });
+  await expect(page.locator('.cand')).toHaveCount(4); // 3 ml + remove
   await shot(page, '05-handwriting');
   await page.locator('.cand', { hasText: 'മഴു' }).click();
   await expect(lastField(page)).toHaveValue('മഴു');
-  // write again → smart space, then pick the English reading of the same ink
+  // write again → smart space
   await draw(page, box, [[60, 90], [80, 60], [100, 100]]);
-  await expect(lastField(page)).toHaveValue('മഴു മഴ');
-  await page.locator('.cand', { hasText: 'hello' }).click();
-  await expect(lastField(page)).toHaveValue('മഴു hello');
+  await expect(lastField(page)).toHaveValue('മഴു മഴ', { timeout: 5000 });
   await page.getByRole('button', { name: 'Remove last word' }).click();
   await expect(lastField(page)).toHaveValue('മഴു');
   expect(calls.filter((c) => c === 'ml').length).toBe(2);
@@ -115,7 +132,13 @@ test('full writing flow', async ({ page }) => {
   await page.getByRole('button', { name: 'Hide handwriting pad' }).click();
 
   // --- consistency checker fixes രാമൂ → രാമു
-  await page.getByRole('button', { name: /Check/ }).click();
+  const checkBtn = page.getByRole('button', { name: /^Check/ });
+  if (await checkBtn.isVisible()) {
+    await checkBtn.click();
+  } else {
+    await page.getByRole('button', { name: 'More options' }).click();
+    await page.getByRole('button', { name: /Check Consistency/ }).click();
+  }
   await expect(page.getByRole('dialog').getByText('രാമൂ')).toBeVisible();
   await shot(page, '06-consistency');
   await page.getByRole('button', { name: /everywhere/ }).click();
@@ -159,7 +182,13 @@ test('full writing flow', async ({ page }) => {
   await page.getByRole('tab', { name: 'Script' }).click();
 
   // --- versions
-  await page.getByRole('button', { name: 'Versions' }).click();
+  const versionsBtn = page.getByRole('button', { name: 'Versions', exact: true });
+  if (await versionsBtn.isVisible()) {
+    await versionsBtn.click();
+  } else {
+    await page.getByRole('button', { name: 'More options' }).click();
+    await page.getByRole('button', { name: /Version History/ }).click();
+  }
   await page.getByLabel('Version name').fill('Blue draft');
   await page.getByRole('button', { name: 'Save version' }).click();
   await expect(page.locator('.versions li')).toHaveCount(1);

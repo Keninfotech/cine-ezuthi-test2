@@ -59,6 +59,37 @@ export function removeRanges(text: string, ranges: [number, number][]): string {
   return out.replace(/ {2,}/g, ' ').trim();
 }
 
+/**
+ * Replace only the exact [start, end) range of a newly recognized insertion inside an existing
+ * paragraph/block, leaving surrounding text untouched.
+ */
+export function replaceInsertedRange(
+  currentText: string,
+  start: number,
+  end: number,
+  replacement: string,
+): { text: string; newStart: number; newEnd: number } {
+  const safeStart = Math.max(0, Math.min(start, currentText.length));
+  const safeEnd = Math.max(safeStart, Math.min(end, currentText.length));
+  const text = currentText.slice(0, safeStart) + replacement + currentText.slice(safeEnd);
+  return { text, newStart: safeStart, newEnd: safeStart + replacement.length };
+}
+
+/**
+ * Remove only the exact [start, end) range (plus any leading separator space) of a newly
+ * recognized insertion inside an existing block, leaving the rest of the block intact.
+ */
+export function removeInsertedRange(
+  currentText: string,
+  start: number,
+  end: number,
+  leadingSpace = 0,
+): string {
+  const safeStart = Math.max(0, Math.min(start - leadingSpace, currentText.length));
+  const safeEnd = Math.max(safeStart, Math.min(end, currentText.length));
+  return (currentText.slice(0, safeStart) + currentText.slice(safeEnd)).replace(/ {2,}/g, ' ').trim();
+}
+
 /** Remove strokes the scratch covers. */
 export function applyScratch(scratch: Stroke, strokes: Stroke[]): Stroke[] {
   const b = bbox(scratch.points);

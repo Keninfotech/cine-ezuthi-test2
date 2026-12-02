@@ -18,6 +18,7 @@ export interface MLKitDigitalInkPlugin {
   isModelDownloaded(opts: { lang: string }): Promise<{ downloaded: boolean }>;
   downloadModel(opts: { lang: string }): Promise<{ downloaded: boolean }>;
   deleteModel(opts: { lang: string }): Promise<{ deleted: boolean }>;
+  getAvailableStorageMb(): Promise<{ availableMb: number }>;
   /** Native print sheet for an HTML document (Save as PDF / AirPrint). */
   printHtml(opts: { html: string; name: string }): Promise<{ done: boolean }>;
 }

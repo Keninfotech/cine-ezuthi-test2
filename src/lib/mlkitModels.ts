@@ -2,7 +2,7 @@
  * Centralized on-device ML Kit Digital Ink language model manager.
  *
  * Handles availability checks, single/batch downloads, deletion, duplicate-download
- * prevention, network/storage guards, and reactive UI subscriptions.
+ * prevention, concurrent-operation sequencing, native storage checks, and reactive UI subscriptions.
  */
 import type { Lang } from './types';
 import { LANG_LABEL, LANG_NATIVE } from './types';
@@ -40,6 +40,7 @@ type Listener = (states: Record<Lang, LanguageModelInfo>) => void;
 
 const listeners = new Set<Listener>();
 const inFlightDownloads = new Map<Lang, Promise<boolean>>();
+const opSeq: Record<Lang, number> = { ml: 0, ta: 0, te: 0, kn: 0, hi: 0, or: 0, en: 0 };
 
 const initialStates = (): Record<Lang, LanguageModelInfo> =>
   Object.fromEntries(
@@ -83,6 +84,7 @@ export function getModelStates(): Record<Lang, LanguageModelInfo> {
 
 export function getPreferredLanguages(): Lang[] {
   try {
+    if (typeof localStorage === 'undefined') return ['ml', 'en'];
     const raw = localStorage.getItem(PREF_LANGS_KEY);
     if (!raw) return ['ml', 'en'];
     const parsed = JSON.parse(raw);
@@ -96,6 +98,7 @@ export function getPreferredLanguages(): Lang[] {
 
 export function setPreferredLanguages(langs: Lang[]): void {
   try {
+    if (typeof localStorage === 'undefined') return;
     const unique = [...new Set(langs)].filter((l) => ALL_SUPPORTED_LANGS.includes(l));
     localStorage.setItem(PREF_LANGS_KEY, JSON.stringify(unique));
   } catch {}
@@ -103,6 +106,10 @@ export function setPreferredLanguages(langs: Lang[]): void {
 
 /** Check whether a language model is currently downloaded on the device. */
 export async function checkModel(lang: Lang): Promise<boolean> {
+  // Never overwrite an active download with a stale check
+  if (inFlightDownloads.has(lang)) return false;
+
+  const seq = ++opSeq[lang];
   if (!isNativeApp()) {
     updateState(lang, { status: 'missing', error: undefined });
     return false;
@@ -110,9 +117,11 @@ export async function checkModel(lang: Lang): Promise<boolean> {
   updateState(lang, { status: 'checking', error: undefined });
   try {
     const { downloaded } = await MLKitDigitalInk.isModelDownloaded({ lang: MLKIT_TAG[lang] });
+    if (opSeq[lang] !== seq || inFlightDownloads.has(lang)) return downloaded;
     updateState(lang, { status: downloaded ? 'ready' : 'missing', error: undefined });
     return downloaded;
   } catch (e) {
+    if (opSeq[lang] !== seq || inFlightDownloads.has(lang)) return false;
     const msg = e instanceof Error ? e.message : 'Unable to check model status';
     updateState(lang, { status: 'error', error: msg });
     return false;
@@ -125,14 +134,22 @@ export async function checkAllModels(): Promise<Record<Lang, LanguageModelInfo>>
   return getModelStates();
 }
 
-/** Check if device storage has enough space for at least one model (~30 MB buffer). */
+/** Check if native device storage has enough space for the model (+ 15 MB safety margin). */
 async function hasEnoughStorage(neededMb: number): Promise<boolean> {
+  try {
+    if (isNativeApp() && typeof MLKitDigitalInk.getAvailableStorageMb === 'function') {
+      const res = await MLKitDigitalInk.getAvailableStorageMb();
+      if (res && typeof res.availableMb === 'number') {
+        return res.availableMb >= neededMb + 15;
+      }
+    }
+  } catch {}
   try {
     if (typeof navigator !== 'undefined' && navigator.storage?.estimate) {
       const est = await navigator.storage.estimate();
       if (est.quota && est.usage !== undefined) {
         const freeMb = (est.quota - est.usage) / (1024 * 1024);
-        if (freeMb < neededMb + 10) return false;
+        if (freeMb < neededMb + 15) return false;
       }
     }
   } catch {}
@@ -141,41 +158,48 @@ async function hasEnoughStorage(neededMb: number): Promise<boolean> {
 
 /**
  * Download a single language model on-device via official ML Kit RemoteModelManager.
- * Prevents duplicate concurrent downloads for the same language.
+ * Always cleans up inFlightDownloads in finally (even on early returns).
  */
 export async function downloadModel(lang: Lang): Promise<boolean> {
   const existing = inFlightDownloads.get(lang);
   if (existing) return existing;
 
+  const seq = ++opSeq[lang];
+
+  if (!isNativeApp()) {
+    updateState(lang, {
+      status: 'error',
+      error: 'Offline ML Kit models are only available in the installed iPad or Android tablet app.',
+    });
+    return false;
+  }
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    updateState(lang, {
+      status: 'offline_required',
+      error: 'Internet connection required for initial model download.',
+    });
+    return false;
+  }
+
   const task = (async () => {
-    if (!isNativeApp()) {
-      updateState(lang, {
-        status: 'error',
-        error: 'Offline ML Kit models are only available in the installed iPad or Android tablet app.',
-      });
-      return false;
-    }
-
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      updateState(lang, {
-        status: 'offline_required',
-        error: 'Internet connection required for initial model download.',
-      });
-      return false;
-    }
-
-    const spaceOk = await hasEnoughStorage(ESTIMATED_MODEL_SIZE_MB[lang]);
-    if (!spaceOk) {
-      updateState(lang, {
-        status: 'error',
-        error: `Insufficient device storage (~${ESTIMATED_MODEL_SIZE_MB[lang]} MB required).`,
-      });
-      return false;
-    }
-
-    updateState(lang, { status: 'downloading', error: undefined });
+    await Promise.resolve();
     try {
+      const spaceOk = await hasEnoughStorage(ESTIMATED_MODEL_SIZE_MB[lang]);
+      if (!spaceOk) {
+        updateState(lang, {
+          status: 'error',
+          error: `Insufficient device storage (~${ESTIMATED_MODEL_SIZE_MB[lang]} MB required).`,
+        });
+        return false;
+      }
+
+      if (opSeq[lang] !== seq) return false;
+      updateState(lang, { status: 'downloading', error: undefined });
+
       const res = await MLKitDigitalInk.downloadModel({ lang: MLKIT_TAG[lang] });
+      if (opSeq[lang] !== seq) return false;
+
       if (res.downloaded) {
         updateState(lang, { status: 'ready', error: undefined });
         return true;
@@ -183,6 +207,7 @@ export async function downloadModel(lang: Lang): Promise<boolean> {
       updateState(lang, { status: 'error', error: 'Model download did not complete.' });
       return false;
     } catch (e) {
+      if (opSeq[lang] !== seq) return false;
       const rawMsg = e instanceof Error ? e.message : String(e);
       const isStorage = /space|storage|disk|enospec|full/i.test(rawMsg);
       const isNetwork = /network|offline|timeout|connect|internet|resolve/i.test(rawMsg);
@@ -204,7 +229,7 @@ export async function downloadModel(lang: Lang): Promise<boolean> {
   return task;
 }
 
-/** Download a specific list of languages sequentially/safely without duplicate downloads. */
+/** Download a specific list of languages sequentially without duplicate downloads. */
 export async function downloadSelectedModels(langs: Lang[]): Promise<Record<Lang, boolean>> {
   const results: Partial<Record<Lang, boolean>> = {};
   for (const l of langs) {
@@ -224,6 +249,12 @@ export async function downloadAllModels(): Promise<Record<Lang, boolean>> {
 
 /** Delete a downloaded language model from the device to free storage. */
 export async function deleteModel(lang: Lang): Promise<boolean> {
+  // Wait for any in-flight download to settle or invalidate its sequence
+  const pending = inFlightDownloads.get(lang);
+  ++opSeq[lang];
+  if (pending) {
+    await pending.catch(() => false);
+  }
   if (!isNativeApp()) {
     updateState(lang, { status: 'missing', error: undefined });
     return true;

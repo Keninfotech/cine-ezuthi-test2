@@ -1,6 +1,7 @@
 package com.scenoraa.app;
 
 import android.content.Context;
+import android.os.StatFs;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
@@ -99,6 +100,19 @@ public class MLKitDigitalInkPlugin extends Plugin {
                 .addOnFailureListener(e -> call.reject(e.getMessage()));
         } catch (MlKitException e) {
             call.reject(e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void getAvailableStorageMb(PluginCall call) {
+        try {
+            StatFs stat = new StatFs(getContext().getFilesDir().getAbsolutePath());
+            long availableBytes = stat.getAvailableBytes();
+            JSObject r = new JSObject();
+            r.put("availableMb", (double) availableBytes / (1024.0 * 1024.0));
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject("Could not read storage space: " + e.getMessage());
         }
     }
 

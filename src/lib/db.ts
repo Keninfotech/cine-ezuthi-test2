@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { Lang, MediaItem, Script, Settings, Version } from './types';
+import type { Lang, MediaItem, Script, Settings, Stroke, Version } from './types';
 import { uid } from './types';
 import { DEFAULT_CALIBRATION } from './screenplay';
 import { setUserDictionary } from './translit';
@@ -280,4 +280,34 @@ export async function listUserWords(lang: Lang): Promise<{ word: string; native:
   const d = await db();
   const all = (await d.getAllFromIndex('userWords', 'byLang', lang)) as UserWordEntry[];
   return all.map((e) => ({ word: e.word, native: e.native })).sort((a, b) => a.word.localeCompare(b.word));
+}
+
+// ---------- pending / unconverted handwriting ink ----------
+
+export async function savePendingInk(key: string, strokes: Stroke[]): Promise<void> {
+  try {
+    const d = await db();
+    if (!strokes.length) {
+      await d.delete('kv', key);
+    } else {
+      await d.put('kv', strokes, key);
+    }
+  } catch {}
+}
+
+export async function loadPendingInk(key: string): Promise<Stroke[]> {
+  try {
+    const d = await db();
+    const res = await d.get('kv', key);
+    return Array.isArray(res) ? (res as Stroke[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function clearPendingInk(key: string): Promise<void> {
+  try {
+    const d = await db();
+    await d.delete('kv', key);
+  } catch {}
 }

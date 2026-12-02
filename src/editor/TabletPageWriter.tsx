@@ -3,7 +3,18 @@ import type { ElementType, Lang, Script, Stroke } from '../lib/types';
 import type { ScriptOps } from './useScriptState';
 import { ModelNotDownloadedError, pickRecognizer } from '../lib/recognizer';
 import { downloadModel } from '../lib/mlkitModels';
-import { isScratchOut, isScratchGesture, applyScratch, drawStrokes, stylusWidth, bbox, removeRanges } from '../lib/ink';
+import { loadPendingInk, savePendingInk, clearPendingInk } from '../lib/db';
+import {
+  isScratchOut,
+  isScratchGesture,
+  applyScratch,
+  drawStrokes,
+  stylusWidth,
+  bbox,
+  removeRanges,
+  replaceInsertedRange,
+  removeInsertedRange,
+} from '../lib/ink';
 import { wordBoxes, wordsUnder } from './textGeometry';
 import { devlog } from '../lib/devlog';
 
@@ -44,6 +55,11 @@ interface FloatingCandidates {
   blockId?: string;
   isHeading?: boolean;
   blockType: ElementType;
+  /** Exact [insertStart, insertEnd) range in the target block/heading so candidate picks/discards never overwrite existing text */
+  insertStart: number;
+  insertEnd: number;
+  leadingSpace: number;
+  createdNew: boolean;
 }
 
 const SCENE_START = /^(INT|EXT|I\/E|INT\.?\/EXT)[.\s]/i;
@@ -107,9 +123,24 @@ export function TabletPageWriter({
   const lastInsertedType = useRef<ElementType | 'heading'>('action');
   const activeLangRef = useRef<Lang>(activeLang);
   activeLangRef.current = activeLang;
+  const scriptIdRef = useRef(script.id);
+  scriptIdRef.current = script.id;
+  const autoCommitMsRef = useRef(autoCommitMs);
+  autoCommitMsRef.current = autoCommitMs;
+  const onlineRecRef = useRef(onlineRecognition);
+  onlineRecRef.current = onlineRecognition;
+  const lockedTypeRef = useRef(lockedType);
+  lockedTypeRef.current = lockedType;
+  const mountedRef = useRef(true);
   const reqSeqRef = useRef(0);
   const inFlightRef = useRef(false);
   const pendingConvertRef = useRef(false);
+
+  const pendingKey = `pending-ink:${script.id}:page`;
+
+  const persistPending = useCallback((strokes: Stroke[]) => {
+    void savePendingInk(pendingKey, strokes);
+  }, [pendingKey]);
 
   useEffect(() => {
     setActiveLang(lang);
@@ -261,6 +292,7 @@ export function TabletPageWriter({
     }
 
     const targetLang = activeLangRef.current;
+    const targetScriptId = scriptIdRef.current;
     const reqId = ++reqSeqRef.current;
     inFlightRef.current = true;
     setIsConverting(true);
@@ -323,7 +355,7 @@ export function TabletPageWriter({
         insertIndex = script.scenes[script.scenes.length - 1].blocks.length;
       }
 
-      const targetScene = script.scenes.find((s) => s.id === targetSceneId);
+      const targetScene = scenesRef.current.find((s) => s.id === targetSceneId);
       const preContextText = targetBlockId && targetScene
         ? (targetScene.blocks.find((b) => b.id === targetBlockId)?.text ?? '').slice(-40)
         : '';
@@ -335,14 +367,19 @@ export function TabletPageWriter({
         ...s,
         points: s.points.map(([x, y, t]) => [x - minX + MARGIN, y - minY + MARGIN, t] as [number, number, number]),
       }));
-      const rec = await pickRecognizer(targetLang, onlineRecognition === 'on');
+      const rec = await pickRecognizer(targetLang, onlineRecRef.current === 'on');
       const res = await rec.recognize(local, targetLang, {
         width: Math.max(120, Math.round(maxX - minX + MARGIN * 2)),
         height: Math.max(80, Math.round(maxY - minY + MARGIN * 2)),
       }, preContextText);
 
-      // Stale-result protection: if language changed or request superseded, keep strokes intact
-      if (reqId !== reqSeqRef.current || activeLangRef.current !== targetLang) {
+      // Stale-result protection: if unmounted, language/script changed, or request superseded, keep strokes intact
+      if (
+        !mountedRef.current ||
+        reqId !== reqSeqRef.current ||
+        activeLangRef.current !== targetLang ||
+        scriptIdRef.current !== targetScriptId
+      ) {
         return;
       }
 
@@ -362,8 +399,8 @@ export function TabletPageWriter({
 
       let detectedType: ElementType | 'heading' = 'action';
 
-      if (lockedType !== 'auto') {
-        detectedType = lockedType;
+      if (lockedTypeRef.current !== 'auto') {
+        detectedType = lockedTypeRef.current;
       } else {
         if (SCENE_START.test(topText) || /^INT[\s.]/i.test(topText) || /^EXT[\s.]/i.test(topText)) {
           detectedType = 'heading';
@@ -388,24 +425,40 @@ export function TabletPageWriter({
         if (!formattedText.endsWith(')')) formattedText = formattedText + ')';
       }
 
+      let insertStart = 0;
+      let insertEnd = formattedText.length;
+      let leadingSpace = 0;
+      let createdNew = false;
+
       if (detectedType === 'heading') {
         if (targetScene && (!targetScene.heading.trim() || wroteOverExisting)) {
-          ops.setHeading(targetSceneId, formattedText);
-        } else {
-          ops.addScene(targetSceneId);
-          const updated = ops.get();
-          const newScene = updated.scenes[updated.scenes.length - 1];
-          if (newScene) {
-            ops.setHeading(newScene.id, formattedText);
-            targetSceneId = newScene.id;
+          const prevHeading = targetScene.heading;
+          if (wroteOverExisting && prevHeading.trim()) {
+            leadingSpace = 1;
+            insertStart = prevHeading.length + 1;
+            const nextHeading = prevHeading + ' ' + formattedText;
+            insertEnd = nextHeading.length;
+            ops.setHeading(targetSceneId, nextHeading);
+          } else {
+            createdNew = !prevHeading.trim();
+            ops.setHeading(targetSceneId, formattedText);
           }
+        } else {
+          // Use the exact scene ID returned by ops.addScene() instead of assuming last scene
+          const newSceneId = ops.addScene(targetSceneId, formattedText);
+          targetSceneId = newSceneId;
+          createdNew = true;
         }
         lastInsertedType.current = 'heading';
       } else {
         if (wroteOverExisting && targetBlockId && targetScene) {
           const existingBlock = targetScene.blocks.find((b) => b.id === targetBlockId);
           if (existingBlock && existingBlock.text.trim()) {
-            ops.setBlockText(targetSceneId, targetBlockId, existingBlock.text + ' ' + formattedText);
+            leadingSpace = 1;
+            insertStart = existingBlock.text.length + 1;
+            const nextText = existingBlock.text + ' ' + formattedText;
+            insertEnd = nextText.length;
+            ops.setBlockText(targetSceneId, targetBlockId, nextText);
           } else if (existingBlock) {
             ops.setBlockType(targetSceneId, targetBlockId, detectedType);
             ops.setBlockText(targetSceneId, targetBlockId, formattedText);
@@ -414,6 +467,7 @@ export function TabletPageWriter({
           const blockIdx = insertIndex >= 0 ? Math.min(insertIndex, targetScene.blocks.length) : targetScene.blocks.length;
           const newId = ops.insertBlock(targetSceneId, blockIdx, detectedType, formattedText);
           targetBlockId = newId;
+          createdNew = true;
         }
         lastInsertedType.current = detectedType;
       }
@@ -421,6 +475,7 @@ export function TabletPageWriter({
       // Only remove the strokes that were actually recognized; preserve newly drawn strokes
       const convertedSet = new Set(strokesToConvert);
       strokesRef.current = strokesRef.current.filter((s) => !convertedSet.has(s));
+      persistPending(strokesRef.current);
       redraw();
 
       setFloatingCands({
@@ -432,6 +487,10 @@ export function TabletPageWriter({
         blockId: targetBlockId,
         isHeading: detectedType === 'heading',
         blockType: detectedType === 'heading' ? 'action' : detectedType,
+        insertStart,
+        insertEnd,
+        leadingSpace,
+        createdNew,
       });
 
       devlog('inserted', { as: detectedType, text: formattedText, wroteOverExisting });
@@ -472,13 +531,33 @@ export function TabletPageWriter({
 
   const scheduleCommit = useCallback(() => {
     if (commitTimer.current) clearTimeout(commitTimer.current);
-    if (autoCommitMs <= 0) return;
+    const delay = autoCommitMsRef.current;
+    if (delay <= 0) return;
     commitTimer.current = window.setTimeout(() => {
       if (strokesRef.current.length > 0) {
         convertStrokesToScreenplay([...strokesRef.current]);
       }
-    }, autoCommitMs);
-  }, [autoCommitMs, convertStrokesToScreenplay]);
+    }, delay);
+  }, [convertStrokesToScreenplay]);
+
+  // Restore unconverted strokes from IndexedDB and invalidate active requests on unmount/script change
+  useEffect(() => {
+    mountedRef.current = true;
+    reqSeqRef.current++;
+    let cancelled = false;
+    loadPendingInk(pendingKey).then((saved) => {
+      if (!cancelled && mountedRef.current && saved.length > 0 && strokesRef.current.length === 0) {
+        strokesRef.current = saved;
+        redraw();
+      }
+    });
+    return () => {
+      cancelled = true;
+      mountedRef.current = false;
+      reqSeqRef.current++;
+      if (commitTimer.current) clearTimeout(commitTimer.current);
+    };
+  }, [pendingKey, redraw]);
 
   // Attach pointer events to page element so Apple Pencil writes anywhere on page,
   // while finger touches scroll and mouse clicks pass through cleanly.
@@ -587,19 +666,24 @@ export function TabletPageWriter({
 
       const cur = strokesRef.current;
       if (isScratchOut(s, cur)) {
+        reqSeqRef.current++;
+        if (commitTimer.current) clearTimeout(commitTimer.current);
         strokesRef.current = applyScratch(s, cur);
+        persistPending(strokesRef.current);
         redraw();
         if (strokesRef.current.length > 0) scheduleCommit();
         return;
       }
       // scribble over words that are already typed: delete them instead of reading the scribble as writing
       if (eraseTypedWords(s)) {
+        reqSeqRef.current++;
         redraw();
         if (strokesRef.current.length > 0) scheduleCommit();
         return;
       }
 
       strokesRef.current = [...cur, s];
+      persistPending(strokesRef.current);
       redraw();
       scheduleCommit();
     };
@@ -623,36 +707,58 @@ export function TabletPageWriter({
 
   const pickCandidate = (cand: string) => {
     if (!floatingCands) return;
-    const { sceneId, blockId, isHeading } = floatingCands;
+    const { sceneId, blockId, isHeading, insertStart, insertEnd } = floatingCands;
+    const currentScript = ops.get();
+    const scene = currentScript.scenes.find((s) => s.id === sceneId);
+    if (!scene) return;
 
     if (isHeading) {
-      ops.setHeading(sceneId, cand.toUpperCase());
+      const next = replaceInsertedRange(scene.heading, insertStart, insertEnd, cand.toUpperCase());
+      ops.setHeading(sceneId, next.text);
+      setFloatingCands({ ...floatingCands, chosen: cand, insertStart: next.newStart, insertEnd: next.newEnd });
     } else if (blockId) {
-      const scene = script.scenes.find((s) => s.id === sceneId);
-      const block = scene?.blocks.find((b) => b.id === blockId);
+      const block = scene.blocks.find((b) => b.id === blockId);
       if (block) {
         let text = cand;
         if (block.type === 'character' || block.type === 'transition') text = text.toUpperCase();
         if (block.type === 'parenthetical' && !text.startsWith('(')) text = '(' + text + ')';
-        ops.setBlockText(sceneId, blockId, text);
+        const next = replaceInsertedRange(block.text, insertStart, insertEnd, text);
+        ops.setBlockText(sceneId, blockId, next.text);
+        setFloatingCands({ ...floatingCands, chosen: cand, insertStart: next.newStart, insertEnd: next.newEnd });
       }
     }
-
-    setFloatingCands({ ...floatingCands, chosen: cand });
   };
 
   const removeLastConverted = () => {
     if (!floatingCands) return;
-    const { sceneId, blockId, isHeading } = floatingCands;
-    if (isHeading) {
-      ops.setHeading(sceneId, '');
-    } else if (blockId) {
-      ops.deleteBlock(sceneId, blockId);
+    const { sceneId, blockId, isHeading, insertStart, insertEnd, leadingSpace, createdNew } = floatingCands;
+    const currentScript = ops.get();
+    const scene = currentScript.scenes.find((s) => s.id === sceneId);
+    if (scene) {
+      if (isHeading) {
+        if (createdNew) {
+          ops.setHeading(sceneId, '');
+        } else {
+          ops.setHeading(sceneId, removeInsertedRange(scene.heading, insertStart, insertEnd, leadingSpace));
+        }
+      } else if (blockId) {
+        if (createdNew) {
+          ops.deleteBlock(sceneId, blockId);
+        } else {
+          const block = scene.blocks.find((b) => b.id === blockId);
+          if (block) {
+            const nextText = removeInsertedRange(block.text, insertStart, insertEnd, leadingSpace);
+            if (!nextText && scene.blocks.length > 1) ops.deleteBlock(sceneId, blockId);
+            else ops.setBlockText(sceneId, blockId, nextText);
+          }
+        }
+      }
     }
     setFloatingCands(null);
   };
 
   const undoLastStroke = () => {
+    reqSeqRef.current++;
     if (inkModeRef.current === 'raw' && !strokesRef.current.length) {
       const sceneId = rawHistory.current.pop();
       const scene = sceneId ? scenesRef.current.find((x) => x.id === sceneId) : undefined;
@@ -661,13 +767,16 @@ export function TabletPageWriter({
     }
     if (commitTimer.current) clearTimeout(commitTimer.current);
     strokesRef.current = strokesRef.current.slice(0, -1);
+    persistPending(strokesRef.current);
     redraw();
     if (strokesRef.current.length > 0) scheduleCommit();
   };
 
   const clearCurrentInk = () => {
+    reqSeqRef.current++;
     if (commitTimer.current) clearTimeout(commitTimer.current);
     strokesRef.current = [];
+    void clearPendingInk(pendingKey);
     redraw();
     setFloatingCands(null);
   };
@@ -776,6 +885,8 @@ export function TabletPageWriter({
               key={l}
               type="button"
               onClick={() => {
+                reqSeqRef.current++;
+                if (commitTimer.current) clearTimeout(commitTimer.current);
                 setActiveLang(l);
                 onLanguageChange?.(l);
               }}

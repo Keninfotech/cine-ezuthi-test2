@@ -5,6 +5,7 @@ import { LANG_LABEL, LANG_NATIVE } from '../lib/types';
 import { applyScratch, isScratchOut } from '../lib/ink';
 import { ModelNotDownloadedError, pickRecognizer, RecognitionUnavailable } from '../lib/recognizer';
 import { downloadModel } from '../lib/mlkitModels';
+import { loadPendingInk, savePendingInk, clearPendingInk } from '../lib/db';
 import { nextType } from '../lib/screenplay';
 import { InkCanvas } from './InkCanvas';
 import { insertAtActive, replaceRange, useEditor } from './context';
@@ -58,6 +59,11 @@ export function HandwritingPad({ onClose }: { onClose: () => void }) {
   strokesRef.current = strokes;
   const activeLangRef = useRef(lang);
   activeLangRef.current = lang;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const scriptIdRef = useRef(ctx.script.id);
+  scriptIdRef.current = ctx.script.id;
+  const mountedRef = useRef(true);
   const reqSeqRef = useRef(0);
   const inFlightRef = useRef(false);
   const pendingQueuedRef = useRef(false);
@@ -66,7 +72,32 @@ export function HandwritingPad({ onClose }: { onClose: () => void }) {
   const areaRef = useRef<HTMLDivElement>(null);
   const recognizeRef = useRef<(() => void) | null>(null);
 
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const pendingKey = `pending-ink:${ctx.script.id}:pad`;
+
+  // Restore any unconverted strokes saved in IndexedDB across restarts/closures
+  useEffect(() => {
+    mountedRef.current = true;
+    reqSeqRef.current++;
+    let cancelled = false;
+    loadPendingInk(pendingKey).then((saved) => {
+      if (!cancelled && mountedRef.current && saved.length > 0 && strokesRef.current.length === 0) {
+        strokesRef.current = saved;
+        setStrokes(saved);
+      }
+    });
+    return () => {
+      cancelled = true;
+      mountedRef.current = false;
+      reqSeqRef.current++;
+      clearTimeout(timer.current);
+    };
+  }, [pendingKey]);
+
+  const updateStrokes = (next: Stroke[]) => {
+    strokesRef.current = next;
+    setStrokes(next);
+    void savePendingInk(pendingKey, next);
+  };
 
   // Listen to network status changes to process queued ink automatically
   useEffect(() => {
@@ -112,8 +143,11 @@ export function HandwritingPad({ onClose }: { onClose: () => void }) {
       return;
     }
     const targetLang = activeLangRef.current;
+    const targetScriptId = scriptIdRef.current;
+    const targetFieldKey = ctx.active.current ? `${ctx.active.current.sceneId}:${ctx.active.current.fieldId}` : null;
     const reqId = ++reqSeqRef.current;
-    const pref = settings.onlineRecognition;
+    const curSettings = settingsRef.current;
+    const pref = curSettings.onlineRecognition;
     const allowOnline = allowOverride ?? pref === 'on';
     inFlightRef.current = true;
     setBusy(true);
@@ -160,8 +194,15 @@ export function HandwritingPad({ onClose }: { onClose: () => void }) {
       const preContext = getPreContext();
       const prim = await rec.recognize(normalized, targetLang, area, preContext);
 
-      // Stale-result protection: if language changed or request was superseded, preserve strokes
-      if (reqId !== reqSeqRef.current || activeLangRef.current !== targetLang) {
+      // Stale-result protection: abort if unmounted, superseded, language/script/target changed
+      const currentFieldKey = ctx.active.current ? `${ctx.active.current.sceneId}:${ctx.active.current.fieldId}` : null;
+      if (
+        !mountedRef.current ||
+        reqId !== reqSeqRef.current ||
+        activeLangRef.current !== targetLang ||
+        scriptIdRef.current !== targetScriptId ||
+        (targetFieldKey !== null && currentFieldKey !== null && currentFieldKey !== targetFieldKey)
+      ) {
         return;
       }
 
@@ -171,14 +212,17 @@ export function HandwritingPad({ onClose }: { onClose: () => void }) {
         setError('Could not read that — try writing a little larger.');
         return;
       }
-      // Only clear the strokes that were actually recognized; preserve any newly drawn strokes
-      const convertedSet = new Set(ink);
-      const remaining = strokesRef.current.filter((s) => !convertedSet.has(s));
-      strokesRef.current = remaining;
-      setStrokes(remaining);
       ensureTarget();
       const range = insertAtActive(ctx, top, { smartSpace: true });
-      if (range) setCands({ primary, english: [], range, chosen: top });
+      // Never clear recognised strokes until insertAtActive() confirms successful insertion
+      if (!range) {
+        setError('Could not insert text into the active line — tap a line and retry.');
+        return;
+      }
+      const convertedSet = new Set(ink);
+      const remaining = strokesRef.current.filter((s) => !convertedSet.has(s));
+      updateStrokes(remaining);
+      setCands({ primary, english: [], range, chosen: top });
     } catch (e) {
       if (e instanceof ModelNotDownloadedError) {
         setMissingModelLang(e.lang);
@@ -306,7 +350,7 @@ export function HandwritingPad({ onClose }: { onClose: () => void }) {
       <div className="pad-bar">
         <div className="seg" role="group" aria-label="Recognition language">
           {langs.map((l) => (
-            <button key={l} className={l === lang ? 'on' : ''} onClick={() => setLang(l)} aria-pressed={l === lang}>
+            <button key={l} className={l === lang ? 'on' : ''} onClick={() => { reqSeqRef.current++; clearTimeout(timer.current); setLang(l); }} aria-pressed={l === lang}>
               {LANG_NATIVE[l]}
             </button>
           ))}
@@ -353,8 +397,8 @@ export function HandwritingPad({ onClose }: { onClose: () => void }) {
               🎙
             </button>
           )}
-          <button className="icon" onClick={() => setStrokes((s) => s.slice(0, -1))} title="Undo last stroke" aria-label="Undo stroke">↶</button>
-          <button className="icon" onClick={() => { setStrokes([]); setError(null); }} title="Clear canvas ink" aria-label="Clear ink">⌫ ink</button>
+          <button className="icon" onClick={() => { reqSeqRef.current++; clearTimeout(timer.current); updateStrokes(strokesRef.current.slice(0, -1)); }} title="Undo last stroke" aria-label="Undo stroke">↶</button>
+          <button className="icon" onClick={() => { reqSeqRef.current++; clearTimeout(timer.current); updateStrokes([]); void clearPendingInk(pendingKey); setError(null); }} title="Clear canvas ink" aria-label="Clear ink">⌫ ink</button>
           <button className="icon" onClick={onClose} title="Hide pad" aria-label="Hide handwriting pad">▾</button>
         </div>
       </div>
@@ -391,12 +435,13 @@ export function HandwritingPad({ onClose }: { onClose: () => void }) {
             onStroke={(s) => {
               const cur = strokesRef.current;
               if (isScratchOut(s, cur)) {
-                setStrokes(applyScratch(s, cur));
+                reqSeqRef.current++;
+                clearTimeout(timer.current);
+                updateStrokes(applyScratch(s, cur));
                 return;
               }
               const next = [...cur, s];
-              strokesRef.current = next;
-              setStrokes(next);
+              updateStrokes(next);
               schedule();
             }}
           />

@@ -6,19 +6,33 @@ fs.mkdirSync(SHOTS, { recursive: true });
 
 async function mockRecognizer(page: Page) {
   const calls: string[] = [];
-  await page.route(/inputtools\.google\.com/, async (route) => {
-    const postData = route.request().postData() ?? '{}';
-    let lang = 'ml';
-    try {
-      const body = JSON.parse(postData);
-      lang = body.requests?.[0]?.language ?? 'ml';
-    } catch {}
-    calls.push(lang);
-    const cands = lang === 'en' ? ['hello', 'hallo'] : ['മഴ', 'മഴു', 'മാഴ'];
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify(['SUCCESS', [['id', cands, [], {}]]]),
+  await page.exposeFunction('__recordHwCall', (lang: string) => calls.push(lang));
+  await page.addInitScript(() => {
+    (window as unknown as { HandwritingStroke?: unknown }).HandwritingStroke = class {
+      pts: unknown[] = [];
+      addPoint(p: unknown) { this.pts.push(p); }
+    };
+    Object.defineProperty(navigator, 'queryHandwritingRecognizer', {
+      configurable: true,
+      value: async () => ({}),
+    });
+    Object.defineProperty(navigator, 'createHandwritingRecognizer', {
+      configurable: true,
+      value: async (opts: { languages: string[] }) => {
+        const lang = opts.languages[0] ?? 'ml';
+        return {
+          startDrawing: () => ({
+            addStroke: () => {},
+            getPrediction: async () => {
+              await (window as unknown as { __recordHwCall: (l: string) => Promise<void> }).__recordHwCall(lang);
+              const cands = lang === 'en' ? ['hello', 'hallo'] : ['മഴ', 'മഴു', 'മാഴ'];
+              return cands.map((text) => ({ text }));
+            },
+            clear: () => {},
+          }),
+          finish: () => {},
+        };
+      },
     });
   });
   return calls;
@@ -28,7 +42,7 @@ async function enterSampleScript(page: Page) {
   const welcome = page.getByRole('dialog', { name: 'Welcome' });
   await welcome.waitFor({ state: 'visible', timeout: 3000 }).catch(() => null);
   if (await welcome.isVisible()) {
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 4; i++) {
       const next = page.getByRole('button', { name: 'Next' });
       if (await next.isVisible()) {
         await next.click();
@@ -115,13 +129,9 @@ test.describe('iPad WebKit Suite', () => {
     await drawStroke(page, box, [[60, 90], [80, 60], [100, 100], [120, 60], [140, 95]]);
     await drawStroke(page, box, [[170, 60], [175, 110]]);
 
-    // Allow online recognition
-    await expect(page.getByRole('dialog', { name: 'Allow online recognition' })).toBeVisible({ timeout: 4000 });
-    await page.getByRole('button', { name: 'Allow' }).click();
-
-    // Verify candidate bar and text insertion
-    await expect(lastField).toHaveValue(/മഴ/);
-    await expect(page.locator('.cand')).toHaveCount(6);
+    // Verify candidate bar and text insertion (on-device W3C recognizer)
+    await expect(lastField).toHaveValue(/മഴ/, { timeout: 5000 });
+    await expect(page.locator('.cand')).toHaveCount(4);
 
     // One-tap replacement: pick 'മഴു'
     await page.locator('.cand', { hasText: 'മഴു' }).click();

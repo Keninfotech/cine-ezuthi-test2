@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   ALL_SUPPORTED_LANGS,
@@ -16,6 +17,10 @@ import {
   RecognitionUnavailable,
 } from '../recognizer';
 import { summarizeBenchmark, type BenchmarkResult } from '../benchmark';
+import { savePendingInk, loadPendingInk, clearPendingInk } from '../db';
+import { replaceInsertedRange, removeInsertedRange } from '../ink';
+import { fullHTMLDocument } from '../exporters';
+import { emptyScript } from '../sample';
 import { MLKitDigitalInk } from '../../native/mlkitInk';
 import * as platform from '../platform';
 
@@ -28,6 +33,7 @@ vi.mock('../../native/mlkitInk', async (importOriginal) => {
       isModelDownloaded: vi.fn(),
       downloadModel: vi.fn(),
       deleteModel: vi.fn(),
+      getAvailableStorageMb: vi.fn(),
       printHtml: vi.fn(),
     },
   };
@@ -212,5 +218,72 @@ describe('ML Kit Digital Ink model manager & privacy controls', () => {
     expect(s.medianLatencyMs).toBe(60);
     expect(s.p95LatencyMs).toBe(120);
     expect(s.candidateAccuracy).toBe(1);
+  });
+
+  test('regression: pending handwriting ink persists in IndexedDB across restarts and clears cleanly', async () => {
+    const key = 'pending-ink:script-1:page';
+    const strokes = [{ color: '#14151D', width: 2.4, points: [[10, 20, 100], [30, 40, 120]] as [number, number, number][] }];
+    await savePendingInk(key, strokes);
+    const restored = await loadPendingInk(key);
+    expect(restored).toEqual(strokes);
+    await clearPendingInk(key);
+    expect(await loadPendingInk(key)).toEqual([]);
+  });
+
+  test('regression: candidate replacement and discard modify ONLY newly recognized text, never existing block text', () => {
+    const existing = 'അവൻ മെല്ലെ നടന്നു';
+    const appended = existing + ' വേഗം';
+    const start = existing.length + 1;
+    const end = appended.length;
+
+    const replaced = replaceInsertedRange(appended, start, end, 'പതുക്കെ');
+    expect(replaced.text).toBe('അവൻ മെല്ലെ നടന്നു പതുക്കെ');
+
+    const discarded = removeInsertedRange(replaced.text, replaced.newStart, replaced.newEnd, 1);
+    expect(discarded).toBe(existing);
+  });
+
+  test('regression: inFlightDownloads cleans up after early offline return so retry works immediately', async () => {
+    vi.spyOn(platform, 'isNativeApp').mockReturnValue(true);
+    vi.stubGlobal('navigator', { onLine: false });
+    expect(await downloadModel('hi')).toBe(false);
+    expect(getModelStates().hi.status).toBe('offline_required');
+
+    vi.stubGlobal('navigator', { onLine: true });
+    vi.mocked(MLKitDigitalInk.getAvailableStorageMb).mockResolvedValue({ availableMb: 500 });
+    vi.mocked(MLKitDigitalInk.downloadModel).mockResolvedValue({ downloaded: true });
+    const ok = await downloadModel('hi');
+    expect(getModelStates().hi.error).toBeUndefined();
+    expect(ok).toBe(true);
+    expect(getModelStates().hi.status).toBe('ready');
+  });
+
+  test('regression: insufficient native storage blocks download cleanly without corrupting state', async () => {
+    vi.spyOn(platform, 'isNativeApp').mockReturnValue(true);
+    vi.stubGlobal('navigator', { onLine: true });
+    vi.spyOn(MLKitDigitalInk, 'getAvailableStorageMb').mockResolvedValue({ availableMb: 10 });
+    const dlSpy = vi.spyOn(MLKitDigitalInk, 'downloadModel');
+    expect(await downloadModel('or')).toBe(false);
+    expect(getModelStates().or.status).toBe('error');
+    expect(getModelStates().or.error).toContain('Insufficient device storage');
+    expect(dlSpy).not.toHaveBeenCalled();
+  });
+
+  test('regression: native app without ML Kit plugin throws RecognitionUnavailable and never falls back online', async () => {
+    vi.spyOn(platform, 'isNativeApp').mockReturnValue(true);
+    await expect(pickRecognizer('ta', true)).rejects.toBeInstanceOf(RecognitionUnavailable);
+  });
+
+  test('regression: mixed-language script and offline HTML/PDF export include Indic Noto font stack', () => {
+    const s = emptyScript('മഴക്കാലം', 'ml');
+    s.scenes[0].blocks[0].text = 'ഒരു ചായ please · தமிழ் · తెలుగు · ಕನ್ನಡ · हिन्दी · ଓଡ଼ିଆ';
+    const html = fullHTMLDocument(s);
+    expect(html).toContain('Noto Sans Malayalam');
+    expect(html).toContain('Noto Sans Tamil');
+    expect(html).toContain('Noto Sans Telugu');
+    expect(html).toContain('Noto Sans Kannada');
+    expect(html).toContain('Noto Sans Devanagari');
+    expect(html).toContain('Noto Sans Oriya');
+    expect(html).toContain('ഒരു ചായ please');
   });
 });

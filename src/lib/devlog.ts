@@ -12,8 +12,18 @@ function flush() {
   fetch('/__devlog', { method: 'POST', body: JSON.stringify(batch), keepalive: true }).catch(() => {});
 }
 
+const SENSITIVE_EVENTS = new Set(['recognize-ink', 'recognized', 'inserted']);
+
 export function devlog(event: string, data?: Record<string, unknown>) {
   if (!import.meta.env.DEV) return;
+  // Never log raw handwriting ink or screenplay text unless explicitly opted in for local debugging
+  if (SENSITIVE_EVENTS.has(event)) {
+    try {
+      if (localStorage.getItem('cine_devlog_sensitive') !== '1') return;
+    } catch {
+      return;
+    }
+  }
   queue.push({ t: new Date().toISOString().slice(11, 23), event, ...data });
   if (timer === undefined) timer = window.setTimeout(flush, 400);
 }

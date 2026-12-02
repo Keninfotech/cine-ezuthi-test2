@@ -22,6 +22,7 @@ public class MLKitDigitalInkPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "isModelDownloaded", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "downloadModel", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "deleteModel", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getAvailableStorageMb", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "printHtml", returnType: CAPPluginReturnPromise),
     ]
 
@@ -30,6 +31,7 @@ public class MLKitDigitalInkPlugin: CAPPlugin, CAPBridgedPlugin {
     private var recognizers: [String: DigitalInkRecognizer] = [:]
     /** pending downloadModel() calls, resolved by ML Kit's download notifications */
     private var pendingDownloads: [String: [CAPPluginCall]] = [:]
+    private var downloadTimeouts: [String: DispatchWorkItem] = [:]
     private var observers: [NSObjectProtocol] = []
 
     override public func load() {
@@ -44,6 +46,8 @@ public class MLKitDigitalInkPlugin: CAPPlugin, CAPBridgedPlugin {
 
     deinit {
         observers.forEach { NotificationCenter.default.removeObserver($0) }
+        downloadTimeouts.values.forEach { $0.cancel() }
+        downloadTimeouts.removeAll()
     }
 
     private func model(_ tag: String) -> DigitalInkRecognitionModel? {
@@ -66,6 +70,17 @@ public class MLKitDigitalInkPlugin: CAPPlugin, CAPBridgedPlugin {
             let first = self.pendingDownloads[tag] == nil
             self.pendingDownloads[tag, default: []].append(call)
             if first {
+                let timeout = DispatchWorkItem { [weak self] in
+                    guard let self = self else { return }
+                    self.downloadTimeouts.removeValue(forKey: tag)
+                    let calls = self.pendingDownloads.removeValue(forKey: tag) ?? []
+                    for c in calls {
+                        c.reject("Model download timed out for \(tag). Check your internet connection and retry.")
+                        self.bridge?.releaseCall(c)
+                    }
+                }
+                self.downloadTimeouts[tag] = timeout
+                DispatchQueue.main.asyncAfter(deadline: .now() + 120.0, execute: timeout)
                 let conditions = ModelDownloadConditions(allowsCellularAccess: true, allowsBackgroundDownloading: true)
                 _ = self.modelManager.download(m, conditions: conditions)
             }
@@ -75,6 +90,7 @@ public class MLKitDigitalInkPlugin: CAPPlugin, CAPBridgedPlugin {
     private func finishDownload(_ note: Notification, success: Bool) {
         guard let remote = note.userInfo?[ModelDownloadUserInfoKey.remoteModel.rawValue] as? DigitalInkRecognitionModel else { return }
         let tag = remote.modelIdentifier.languageTag
+        downloadTimeouts.removeValue(forKey: tag)?.cancel()
         let calls = pendingDownloads.removeValue(forKey: tag) ?? []
         for call in calls {
             if success {
@@ -84,6 +100,20 @@ public class MLKitDigitalInkPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.reject("Could not download the handwriting model: \(err?.localizedDescription ?? "unknown error")")
             }
             bridge?.releaseCall(call)
+        }
+    }
+
+    @objc func getAvailableStorageMb(_ call: CAPPluginCall) {
+        do {
+            let homeUrl = URL(fileURLWithPath: NSHomeDirectory())
+            let values = try homeUrl.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+            if let bytes = values.volumeAvailableCapacityForImportantUsage {
+                call.resolve(["availableMb": Double(bytes) / (1024.0 * 1024.0)])
+            } else {
+                call.reject("Unable to determine available storage")
+            }
+        } catch {
+            call.reject("Unable to determine available storage: \(error.localizedDescription)")
         }
     }
 

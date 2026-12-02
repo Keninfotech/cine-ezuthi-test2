@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { toInkStrokes, MLKIT_TAG } from '../../native/mlkitInk';
 import { stylusWidth } from '../ink';
 import { isNativeApp, speechEnabled } from '../platform';
-import { pickRecognizer, capacitorMlKitRecognizer } from '../recognizer';
+import { pickRecognizer, RecognitionUnavailable } from '../recognizer';
 
 describe('tablet app helpers', () => {
   test('strokes are sent to ML Kit with times relative to the first point', () => {
@@ -31,11 +31,10 @@ describe('tablet app helpers', () => {
     expect(tilted).toBeGreaterThan(hard);
   });
 
-  test('in a browser the web engines are used and speech stays available', async () => {
+  test('in a browser without W3C handwriting API, pickRecognizer rejects offline-first instead of silent cloud fallback', async () => {
     expect(isNativeApp()).toBe(false);
     expect(speechEnabled()).toBe(true);
-    const rec = await pickRecognizer('ml', true);
-    expect(rec).not.toBe(capacitorMlKitRecognizer);
+    await expect(pickRecognizer('ml')).rejects.toBeInstanceOf(RecognitionUnavailable);
   });
 });
 
