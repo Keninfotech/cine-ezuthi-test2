@@ -20,8 +20,15 @@ const overlaps = (a: BBox, b: BBox) => a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b
  * Counts horizontal direction reversals; a flat shape with ≥ 4 reversals is a scratch.
  */
 export function isScratchOut(stroke: Stroke, existing: Stroke[]): boolean {
+  if (existing.length === 0 || !isScratchGesture(stroke)) return false;
+  const b = bbox(stroke.points);
+  return existing.some((s) => overlaps(bbox(s.points), b));
+}
+
+/** The zig-zag shape alone (no ink needed under it): used to erase typed words by scribbling over them. */
+export function isScratchGesture(stroke: Stroke): boolean {
   const pts = stroke.points;
-  if (pts.length < 8 || existing.length === 0) return false;
+  if (pts.length < 8) return false;
   const b = bbox(pts);
   const w = b.x1 - b.x0, h = b.y1 - b.y0;
   if (w < 20) return false;
@@ -34,7 +41,22 @@ export function isScratchOut(stroke: Stroke, existing: Stroke[]): boolean {
     dir = d;
   }
   const pathLen = pts.slice(1).reduce((acc, p, i) => acc + Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]), 0);
-  return reversals >= 4 && h < w * 1.2 && pathLen > w * 3 && existing.some((s) => overlaps(bbox(s.points), b));
+  return reversals >= 4 && h < w * 1.2 && pathLen > w * 3;
+}
+
+/**
+ * Remove character ranges [start, end) from a text, together with one space next to each removed word,
+ * so "one two three" minus "two" is "one three".
+ */
+export function removeRanges(text: string, ranges: [number, number][]): string {
+  const sorted = [...ranges].sort((a, b) => b[0] - a[0]);
+  let out = text;
+  for (let [s, e] of sorted) {
+    if (out[e] === ' ') e++;
+    else if (s > 0 && out[s - 1] === ' ') s--;
+    out = out.slice(0, s) + out.slice(e);
+  }
+  return out.replace(/ {2,}/g, ' ').trim();
 }
 
 /** Remove strokes the scratch covers. */

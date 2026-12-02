@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import type { ElementType, Lang, Script, Stroke } from '../lib/types';
 import type { ScriptOps } from './useScriptState';
 import { pickRecognizer } from '../lib/recognizer';
-import { isScratchOut, applyScratch, drawStrokes, stylusWidth } from '../lib/ink';
+import { isScratchOut, isScratchGesture, applyScratch, drawStrokes, stylusWidth, bbox, removeRanges } from '../lib/ink';
+import { wordBoxes, wordsUnder } from './textGeometry';
 import { devlog } from '../lib/devlog';
 
 /** 'convert': handwriting becomes formatted screenplay text on pause. 'raw': ink stays on the page as written. */
@@ -199,6 +200,42 @@ export function TabletPageWriter({
     ops.updateScene(scene.id, { pageInk: [...existing, rel] }, true);
     rawHistory.current.push(scene.id);
   }, [ops, sceneAt]);
+
+  /** Scribble over typed words deletes them (like iPad Scribble). Returns true when something was erased. */
+  const eraseTypedWords = useCallback((s: Stroke): boolean => {
+    const pageEl = pageRef.current;
+    if (!pageEl || !isScratchGesture(s)) return false;
+    const pr = pageEl.getBoundingClientRect();
+    const b = bbox(s.points);
+    const area = { left: b.x0 + pr.left, top: b.y0 + pr.top, right: b.x1 + pr.left, bottom: b.y1 + pr.top };
+    let words = 0;
+    for (const ta of Array.from(pageEl.querySelectorAll<HTMLTextAreaElement>('textarea[data-field-id]'))) {
+      const tr = ta.getBoundingClientRect();
+      if (tr.right < area.left || tr.left > area.right || tr.bottom < area.top || tr.top > area.bottom) continue;
+      const ranges = wordsUnder(wordBoxes(ta), area);
+      if (!ranges.length) continue;
+      const fieldId = ta.getAttribute('data-field-id')!;
+      const sceneId = ta.closest('.scene[data-scene-id]')?.getAttribute('data-scene-id');
+      if (!sceneId) continue;
+      const next = removeRanges(ta.value, ranges);
+      if (fieldId === 'h-' + sceneId) {
+        ops.setHeading(sceneId, next);
+      } else if (next) {
+        ops.setBlockText(sceneId, fieldId, next);
+      } else {
+        const sc = ops.get().scenes.find((x) => x.id === sceneId);
+        if (sc && sc.blocks.length > 1) ops.deleteBlock(sceneId, fieldId);
+        else ops.setBlockText(sceneId, fieldId, '');
+      }
+      words += ranges.length;
+    }
+    if (!words) return false;
+    setFloatingCands(null);
+    setStatusMsg(`Deleted ${words} word${words > 1 ? 's' : ''}`);
+    setTimeout(() => setStatusMsg(null), 2500);
+    devlog('scratch-delete', { words });
+    return true;
+  }, [ops, pageRef]);
 
   // Direct Screenplay Conversion logic
   const convertStrokesToScreenplay = useCallback(async (strokesToConvert: Stroke[]) => {
@@ -502,6 +539,12 @@ export function TabletPageWriter({
         if (strokesRef.current.length > 0) scheduleCommit();
         return;
       }
+      // scribble over words that are already typed: delete them instead of reading the scribble as writing
+      if (eraseTypedWords(s)) {
+        redraw();
+        if (strokesRef.current.length > 0) scheduleCommit();
+        return;
+      }
 
       strokesRef.current = [...cur, s];
       redraw();
@@ -523,7 +566,7 @@ export function TabletPageWriter({
       pageEl.removeEventListener('pointerup', onPointerUp);
       pageEl.removeEventListener('pointercancel', onPointerUp);
     };
-  }, [pageRef, redraw, scheduleCommit, commitRaw]);
+  }, [pageRef, redraw, scheduleCommit, commitRaw, eraseTypedWords]);
 
   const pickCandidate = (cand: string) => {
     if (!floatingCands) return;

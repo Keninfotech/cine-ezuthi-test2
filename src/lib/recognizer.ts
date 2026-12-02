@@ -99,6 +99,8 @@ export const onlineRecognizer: Recognizer = {
       points: ink.map((s) => s[0].length), bbox: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
       durationMs: Math.max(...ink.map((s) => s[2][s[2].length - 1] ?? 0)),
     });
+    // the handwriting itself, so a wrong result can be drawn and compared on the laptop
+    devlog('recognize-ink', { lang: BCP47[lang], area: body.requests[0].writing_guide, ink });
     try {
       const res = await fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal });
       if (!res.ok) throw new Error(`Recognition service returned ${res.status}`);

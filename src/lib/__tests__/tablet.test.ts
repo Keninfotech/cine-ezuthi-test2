@@ -38,3 +38,25 @@ describe('tablet app helpers', () => {
     expect(rec).not.toBe(capacitorMlKitRecognizer);
   });
 });
+
+describe('scribble to erase typed words', () => {
+  const stroke = (pts: [number, number][]) => ({ color: '#000', width: 2, points: pts.map(([x, y], i) => [x, y, i * 10] as [number, number, number]) });
+
+  test('a left-right zig-zag is a scribble, a normal letter is not', async () => {
+    const { isScratchGesture } = await import('../ink');
+    const zig: [number, number][] = [];
+    for (let i = 0; i < 6; i++) for (let j = 0; j <= 10; j++) zig.push([i % 2 ? 100 - j * 10 : j * 10, 20 + i * 2]);
+    expect(isScratchGesture(stroke(zig))).toBe(true);
+    const o: [number, number][] = Array.from({ length: 30 }, (_, i) => [20 + 15 * Math.cos(i / 4.7), 20 + 20 * Math.sin(i / 4.7)]);
+    expect(isScratchGesture(stroke(o))).toBe(false);
+  });
+
+  test('removing a word keeps single spaces between the rest', async () => {
+    const { removeRanges } = await import('../ink');
+    expect(removeRanges('one two three', [[4, 7]])).toBe('one three');
+    expect(removeRanges('one two three', [[8, 13]])).toBe('one two');
+    expect(removeRanges('one two three', [[0, 3], [8, 13]])).toBe('two');
+    expect(removeRanges('அம்மா வீடு', [[0, 5]])).toBe('வீடு');
+    expect(removeRanges('solo', [[0, 4]])).toBe('');
+  });
+});
