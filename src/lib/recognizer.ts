@@ -1,15 +1,15 @@
 /**
  * Handwriting recognition engines, tried in order:
  *
- *  1. On-device: the W3C Handwriting Recognition API (navigator.createHandwritingRecognizer),
+ *  1. Native ML Kit Digital Ink (installed iOS / Android tablet app):
+ *     100% on-device offline recognition once the language model is downloaded.
+ *  2. On-device Browser API: W3C Handwriting Recognition API (navigator.createHandwritingRecognizer),
  *     shipped in Chromium on ChromeOS/Android. Nothing leaves the device.
- *  2. Online: Google's handwriting service (the same engine family as ML Kit Digital Ink,
- *     which the native iPad/Android build uses fully offline). Only the ink coordinates are sent —
- *     never the script — and only when the writer has switched it on.
- *
- * All engines speak the same interface, so the native ML Kit bridge can be dropped in later.
+ *  3. Online fallback (explicit opt-in only): Google's handwriting service. Only ink coordinates
+ *     are sent — never the script — and never used silently when offline recognition is preferred.
  */
 import type { Lang, Stroke } from './types';
+import { LANG_LABEL } from './types';
 import { Capacitor } from '@capacitor/core';
 import { isNativeApp } from './platform';
 import { devlog } from './devlog';
@@ -23,10 +23,28 @@ export interface Recognition {
 export interface Recognizer {
   name: string;
   onDevice: boolean;
-  recognize(strokes: Stroke[], lang: Lang, area: { width: number; height: number }): Promise<Recognition>;
+  recognize(
+    strokes: Stroke[],
+    lang: Lang,
+    area: { width: number; height: number },
+    preContext?: string,
+  ): Promise<Recognition>;
 }
 
 const BCP47: Record<Lang, string> = { ml: 'ml', ta: 'ta', te: 'te', kn: 'kn', hi: 'hi', or: 'or', en: 'en' };
+
+export class RecognitionUnavailable extends Error {}
+
+export class ModelNotDownloadedError extends RecognitionUnavailable {
+  lang: Lang;
+  constructor(lang: Lang, message?: string) {
+    super(
+      message ??
+        `The offline ${LANG_LABEL[lang]} handwriting model is not downloaded on this device yet. Download it in Settings → Offline Language Packs.`,
+    );
+    this.lang = lang;
+  }
+}
 
 // ---------- 1. W3C Handwriting Recognition API ----------
 
@@ -73,7 +91,7 @@ export const nativeRecognizer: Recognizer = {
   },
 };
 
-// ---------- 2. Google handwriting service ----------
+// ---------- 2. Google handwriting service (explicit opt-in only) ----------
 
 const ENDPOINT = 'https://inputtools.google.com/request?ime=handwriting&app=mobilesearch&cs=1&oe=UTF-8';
 
@@ -99,7 +117,6 @@ export const onlineRecognizer: Recognizer = {
       points: ink.map((s) => s[0].length), bbox: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
       durationMs: Math.max(...ink.map((s) => s[2][s[2].length - 1] ?? 0)),
     });
-    // the handwriting itself, so a wrong result can be drawn and compared on the laptop
     devlog('recognize-ink', { lang: BCP47[lang], area: body.requests[0].writing_guide, ink });
     try {
       const res = await fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal });
@@ -121,41 +138,41 @@ export const onlineRecognizer: Recognizer = {
 // ---------- 3. Native ML Kit Digital Ink (installed iOS / Android tablet app) ----------
 /**
  * Google ML Kit Digital Ink through the app's own Capacitor plugin (src/native/mlkitInk.ts).
- * Fully on-device for Malayalam, Tamil, Telugu, Kannada, Hindi, Odia and English. The first
- * use of a language downloads its model once; after that no network is needed.
+ * Fully on-device for Malayalam, Tamil, Telugu, Kannada, Hindi, Odia and English.
+ * Never silently downloads models or falls back to cloud APIs without explicit user action.
  */
 export const capacitorMlKitRecognizer: Recognizer = {
   name: 'ML Kit Digital Ink (on-device)',
   onDevice: true,
-  async recognize(strokes, lang, area) {
+  async recognize(strokes, lang, area, preContext) {
     const tag = MLKIT_TAG[lang];
     const { downloaded } = await MLKitDigitalInk.isModelDownloaded({ lang: tag });
     if (!downloaded) {
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        throw new RecognitionUnavailable(
-          'The handwriting model for this language is not on this tablet yet. Connect to the internet once (Settings → Handwriting models) — after that it works offline.',
-        );
-      }
-      await MLKitDigitalInk.downloadModel({ lang: tag });
+      throw new ModelNotDownloadedError(lang);
     }
     const res = await MLKitDigitalInk.recognize({
       strokes: toInkStrokes(strokes),
       lang: tag,
-      width: Math.round(area.width),
-      height: Math.round(area.height),
+      width: Math.max(1, Math.round(area.width)),
+      height: Math.max(1, Math.round(area.height)),
+      preContext: preContext ?? '',
     });
-    return { candidates: res.candidates, engine: this.name };
+    // Normalize Unicode (NFC) so Indic vowel signs and conjuncts are canonical
+    const candidates = (res.candidates ?? []).map((c) => c.normalize('NFC'));
+    return { candidates, engine: this.name };
   },
 };
 
-export class RecognitionUnavailable extends Error {}
-
-/** Pick the best available engine for a language. The installed app always uses ML Kit. */
-export async function pickRecognizer(lang: Lang, allowOnline = true): Promise<Recognizer> {
+/**
+ * Pick the best available engine for a language.
+ * Privacy-first: `allowOnline` defaults to false so strokes never leave the device unless
+ * the user has explicitly opted in.
+ */
+export async function pickRecognizer(lang: Lang, allowOnline = false): Promise<Recognizer> {
   if (isNativeApp() && Capacitor.isPluginAvailable('MLKitDigitalInk')) return capacitorMlKitRecognizer;
   if (await nativeSupport(lang)) return nativeRecognizer;
   if (allowOnline) return onlineRecognizer;
   throw new RecognitionUnavailable(
-    'This browser has no on-device recognizer for this language. Turn on online recognition in Settings, or install the native app (ML Kit, fully offline).',
+    'This browser has no on-device handwriting recognizer for this language. Enable online recognition in Settings, or use the native tablet app (ML Kit, fully offline).',
   );
 }

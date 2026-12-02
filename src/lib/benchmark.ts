@@ -201,19 +201,98 @@ export const BENCHMARK_SAMPLES: BenchmarkSample[] = [
   },
 ];
 
+export interface BenchmarkSummary {
+  totalSamples: number;
+  successCount: number;
+  failureRate: number;
+  averageCer: number;
+  averageWer: number;
+  candidateAccuracy: number;
+  averageLatencyMs: number;
+  medianLatencyMs: number;
+  p95LatencyMs: number;
+  coldStartLatencyMs: number;
+  warmAverageLatencyMs: number;
+  memoryUsedMb: number | null;
+}
+
+export function summarizeBenchmark(results: BenchmarkResult[]): BenchmarkSummary {
+  const totalSamples = results.length;
+  if (totalSamples === 0) {
+    return {
+      totalSamples: 0,
+      successCount: 0,
+      failureRate: 0,
+      averageCer: 0,
+      averageWer: 0,
+      candidateAccuracy: 0,
+      averageLatencyMs: 0,
+      medianLatencyMs: 0,
+      p95LatencyMs: 0,
+      coldStartLatencyMs: 0,
+      warmAverageLatencyMs: 0,
+      memoryUsedMb: null,
+    };
+  }
+  const successes = results.filter((r) => r.success);
+  const successCount = successes.length;
+  const failureRate = (totalSamples - successCount) / totalSamples;
+  const averageCer = results.reduce((a, b) => a + b.cer, 0) / totalSamples;
+  const averageWer = results.reduce((a, b) => a + b.wer, 0) / totalSamples;
+  const candidateHits = results.filter((r) =>
+    r.topCandidates.some((c) => c.trim().normalize('NFC') === r.groundTruth.trim().normalize('NFC')),
+  ).length;
+  const candidateAccuracy = candidateHits / totalSamples;
+
+  const latencies = results.map((r) => r.latencyMs).sort((a, b) => a - b);
+  const averageLatencyMs = Math.round(latencies.reduce((a, b) => a + b, 0) / totalSamples);
+  const mid = Math.floor(latencies.length / 2);
+  const medianLatencyMs =
+    latencies.length % 2 === 1 ? latencies[mid] : Math.round((latencies[mid - 1] + latencies[mid]) / 2);
+  const p95Idx = Math.min(latencies.length - 1, Math.floor(latencies.length * 0.95));
+  const p95LatencyMs = latencies[p95Idx];
+  const coldStartLatencyMs = results[0].latencyMs;
+  const warm = results.slice(1);
+  const warmAverageLatencyMs = warm.length
+    ? Math.round(warm.reduce((a, b) => a + b.latencyMs, 0) / warm.length)
+    : coldStartLatencyMs;
+
+  const perfMem = (typeof performance !== 'undefined'
+    ? (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory
+    : undefined);
+  const memoryUsedMb = perfMem ? +(perfMem.usedJSHeapSize / (1024 * 1024)).toFixed(1) : null;
+
+  return {
+    totalSamples,
+    successCount,
+    failureRate,
+    averageCer,
+    averageWer,
+    candidateAccuracy,
+    averageLatencyMs,
+    medianLatencyMs,
+    p95LatencyMs,
+    coldStartLatencyMs,
+    warmAverageLatencyMs,
+    memoryUsedMb,
+  };
+}
+
 /**
  * Execute a benchmark run against a given Recognizer engine.
+ * Privacy-first: `allowOnline` defaults to false so benchmarks never silently call cloud APIs.
  */
 export async function runBenchmark(
   samples: BenchmarkSample[] = BENCHMARK_SAMPLES,
   recognizer?: Recognizer,
+  allowOnline = false,
 ): Promise<BenchmarkResult[]> {
   const results: BenchmarkResult[] = [];
 
   for (const s of samples) {
     const tStart = performance.now();
     try {
-      const engine = recognizer ?? (await pickRecognizer(s.language, true));
+      const engine = recognizer ?? (await pickRecognizer(s.language, allowOnline));
       const res = await engine.recognize(s.strokes, s.language, s.area);
       const latencyMs = Math.round(performance.now() - tStart);
       const top = res.candidates[0] ?? '';

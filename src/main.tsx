@@ -1,10 +1,18 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-// Fonts are bundled (not loaded from a CDN) so Malayalam/Tamil render offline and in exports.
+// Fonts are bundled (not loaded from a CDN) so all 7 languages render offline and in exports.
 import '@fontsource/noto-sans-malayalam/malayalam-400.css';
 import '@fontsource/noto-sans-malayalam/malayalam-700.css';
 import '@fontsource/noto-sans-tamil/tamil-400.css';
 import '@fontsource/noto-sans-tamil/tamil-700.css';
+import '@fontsource/noto-sans-telugu/telugu-400.css';
+import '@fontsource/noto-sans-telugu/telugu-700.css';
+import '@fontsource/noto-sans-kannada/kannada-400.css';
+import '@fontsource/noto-sans-kannada/kannada-700.css';
+import '@fontsource/noto-sans-devanagari/devanagari-400.css';
+import '@fontsource/noto-sans-devanagari/devanagari-700.css';
+import '@fontsource/noto-sans-oriya/oriya-400.css';
+import '@fontsource/noto-sans-oriya/oriya-700.css';
 import '@fontsource/courier-prime/400.css';
 import '@fontsource/courier-prime/700.css';
 import '@fontsource/inter/latin-400.css';

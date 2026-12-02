@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { speechEnabled, TABLET_BUILD } from '../lib/platform';
+import { speechEnabled } from '../lib/platform';
 import type { Lang, Stroke } from '../lib/types';
 import { LANG_LABEL, LANG_NATIVE } from '../lib/types';
 import { applyScratch, isScratchOut } from '../lib/ink';
-import { pickRecognizer, RecognitionUnavailable } from '../lib/recognizer';
+import { ModelNotDownloadedError, pickRecognizer, RecognitionUnavailable } from '../lib/recognizer';
+import { downloadModel } from '../lib/mlkitModels';
 import { nextType } from '../lib/screenplay';
 import { InkCanvas } from './InkCanvas';
 import { insertAtActive, replaceRange, useEditor } from './context';
@@ -42,6 +43,8 @@ export function HandwritingPad({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [cands, setCands] = useState<Cands | null>(null);
   const [consent, setConsent] = useState(false);
+  const [missingModelLang, setMissingModelLang] = useState<Lang | null>(null);
+  const [downloadingModel, setDownloadingModel] = useState(false);
   const [engine, setEngine] = useState<string>('');
   const [isOnline, setIsOnline] = useState<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
   const [listening, setListening] = useState(false);
@@ -53,6 +56,12 @@ export function HandwritingPad({ onClose }: { onClose: () => void }) {
   const timer = useRef<number | undefined>(undefined);
   const strokesRef = useRef(strokes);
   strokesRef.current = strokes;
+  const activeLangRef = useRef(lang);
+  activeLangRef.current = lang;
+  const reqSeqRef = useRef(0);
+  const inFlightRef = useRef(false);
+  const pendingQueuedRef = useRef(false);
+  const pendingOverrideRef = useRef<boolean | undefined>(undefined);
   const speech = useRef<InstanceType<SpeechCtor> | null>(null);
   const areaRef = useRef<HTMLDivElement>(null);
   const recognizeRef = useRef<(() => void) | null>(null);
@@ -85,20 +94,54 @@ export function HandwritingPad({ onClose }: { onClose: () => void }) {
     ctx.active.current = { sceneId: sc.id, fieldId: b.id, start: b.text.length, end: b.text.length };
   };
 
+  const getPreContext = (): string => {
+    const a = ctx.active.current;
+    if (!a) return '';
+    const sc = ctx.ops.get().scenes.find((x) => x.id === a.sceneId);
+    if (!sc) return '';
+    const text = a.fieldId === 'h-' + sc.id ? sc.heading : sc.blocks.find((b) => b.id === a.fieldId)?.text ?? '';
+    return text.slice(Math.max(0, a.start - 40), a.start);
+  };
+
   const recognize = async (allowOverride?: boolean) => {
     const ink = strokesRef.current;
     if (!ink.length) return;
+    if (inFlightRef.current) {
+      pendingQueuedRef.current = true;
+      pendingOverrideRef.current = allowOverride;
+      return;
+    }
+    const targetLang = activeLangRef.current;
+    const reqId = ++reqSeqRef.current;
     const pref = settings.onlineRecognition;
-    // The tablet build has no browser engine to fall back to on iPad Safari (the installed app uses
-    // ML Kit first), so online recognition is simply on there instead of asking.
-    const allowOnline = allowOverride ?? (pref === 'on' || TABLET_BUILD);
+    const allowOnline = allowOverride ?? pref === 'on';
+    inFlightRef.current = true;
     setBusy(true);
     setError(null);
+    setMissingModelLang(null);
     try {
-      const area = { width: areaRef.current?.clientWidth ?? 800, height: padHeight };
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const s of ink) {
+        for (const p of s.points) {
+          if (p[0] < minX) minX = p[0];
+          if (p[0] > maxX) maxX = p[0];
+          if (p[1] < minY) minY = p[1];
+          if (p[1] > maxY) maxY = p[1];
+        }
+      }
+      const MARGIN = 24;
+      const normalized: Stroke[] = ink.map((s) => ({
+        ...s,
+        points: s.points.map(([x, y, t]) => [x - minX + MARGIN, y - minY + MARGIN, t] as [number, number, number]),
+      }));
+      const area = {
+        width: Math.max(120, Math.round(maxX - minX + MARGIN * 2)),
+        height: Math.max(80, Math.round(maxY - minY + MARGIN * 2)),
+      };
+
       let rec;
       try {
-        rec = await pickRecognizer(lang, allowOnline);
+        rec = await pickRecognizer(targetLang, allowOnline);
       } catch (e) {
         if (e instanceof RecognitionUnavailable && pref === 'ask') {
           setConsent(true);
@@ -114,26 +157,34 @@ export function HandwritingPad({ onClose }: { onClose: () => void }) {
         return;
       }
 
-      const [prim, eng] = await Promise.allSettled([
-        rec.recognize(ink, lang, area),
-        lang !== 'en' ? rec.recognize(ink, 'en', area) : Promise.resolve({ candidates: [] as string[], engine: '' }),
-      ]);
-      if (prim.status === 'rejected') throw prim.reason;
-      const primary = prim.value.candidates;
-      const english = eng.status === 'fulfilled' ? eng.value.candidates.filter((c) => !primary.includes(c)) : [];
-      const top = primary[0] ?? english[0];
+      const preContext = getPreContext();
+      const prim = await rec.recognize(normalized, targetLang, area, preContext);
+
+      // Stale-result protection: if language changed or request was superseded, preserve strokes
+      if (reqId !== reqSeqRef.current || activeLangRef.current !== targetLang) {
+        return;
+      }
+
+      const primary = prim.candidates;
+      const top = primary[0];
       if (!top) {
         setError('Could not read that — try writing a little larger.');
         return;
       }
-      // ignore strokes that were added while we were waiting
-      if (strokesRef.current !== ink && strokesRef.current.length > ink.length) {
-        setStrokes(strokesRef.current.slice(ink.length));
-      } else setStrokes([]);
+      // Only clear the strokes that were actually recognized; preserve any newly drawn strokes
+      const convertedSet = new Set(ink);
+      const remaining = strokesRef.current.filter((s) => !convertedSet.has(s));
+      strokesRef.current = remaining;
+      setStrokes(remaining);
       ensureTarget();
       const range = insertAtActive(ctx, top, { smartSpace: true });
-      if (range) setCands({ primary, english, range, chosen: top });
+      if (range) setCands({ primary, english: [], range, chosen: top });
     } catch (e) {
+      if (e instanceof ModelNotDownloadedError) {
+        setMissingModelLang(e.lang);
+        setError(e.message);
+        return;
+      }
       const msg = e instanceof Error ? e.message : String(e);
       if (/network|fetch|offline|failed to fetch/i.test(msg)) {
         setError('Network offline: ink queued safely. Will recognise when reconnected.');
@@ -141,7 +192,25 @@ export function HandwritingPad({ onClose }: { onClose: () => void }) {
         setError(msg);
       }
     } finally {
+      inFlightRef.current = false;
       setBusy(false);
+      if (pendingQueuedRef.current) {
+        pendingQueuedRef.current = false;
+        const nextOverride = pendingOverrideRef.current;
+        pendingOverrideRef.current = undefined;
+        if (strokesRef.current.length > 0) void recognize(nextOverride);
+      }
+    }
+  };
+
+  const handleQuickDownload = async (l: Lang) => {
+    setDownloadingModel(true);
+    const ok = await downloadModel(l);
+    setDownloadingModel(false);
+    if (ok) {
+      setMissingModelLang(null);
+      setError(null);
+      void recognize();
     }
   };
 
@@ -246,7 +315,14 @@ export function HandwritingPad({ onClose }: { onClose: () => void }) {
           {busy && <span className="muted">Reading…</span>}
           {!busy && error && (
             <span className="err">
-              {error} {strokes.length > 0 && <button className="link" onClick={() => recognize()}>Retry</button>}
+              {error}{' '}
+              {missingModelLang && isOnline ? (
+                <button className="link" onClick={() => handleQuickDownload(missingModelLang)} disabled={downloadingModel}>
+                  {downloadingModel ? 'Downloading…' : `Download ${LANG_LABEL[missingModelLang]}`}
+                </button>
+              ) : (
+                strokes.length > 0 && <button className="link" onClick={() => recognize()}>Retry</button>
+              )}
             </span>
           )}
           {!busy && !error && cands && (

@@ -597,6 +597,8 @@ export function Editor({ initial, settings, onSettings, onBack }: { initial: Scr
                       lang={script.language}
                       ops={ops}
                       penOnly={settings.penOnly}
+                      autoCommitMs={settings.autoCommitMs}
+                      onlineRecognition={settings.onlineRecognition}
                       onExitTabletMode={() => setPagePenMode(false)}
                     />
                   )}

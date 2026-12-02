@@ -214,7 +214,7 @@ export const SceneView = memo(function SceneView({ scene, number, pages }: { sce
     setConverting(true);
     setConvError(null);
     try {
-      const rec = await pickRecognizer(ctx.lang, true);
+      const rec = await pickRecognizer(ctx.lang, ctx.settings.onlineRecognition === 'on');
       const res = await rec.recognize(scene.ink, ctx.lang, { width: 800, height: 300 });
       const top = res.candidates[0] ?? '';
       if (!top) {

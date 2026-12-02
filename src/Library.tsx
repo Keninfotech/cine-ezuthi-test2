@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Lang, Script } from './lib/types';
-import { LANG_NATIVE } from './lib/types';
+import { LANG_LABEL, LANG_NATIVE } from './lib/types';
 import { deleteScript, listScripts, saveScript, persistent } from './lib/db';
 import { emptyScript, sampleScript } from './lib/sample';
 import { importBackup } from './lib/backup';
@@ -9,6 +9,14 @@ import { pageCount, DEFAULT_CALIBRATION } from './lib/screenplay';
 import { LANG_EXAMPLES } from './lib/langExamples';
 import { TranslateDialog } from './editor/Dialogs';
 import { ScenoraaMark } from './ScenoraaMark';
+import { isNativeApp } from './lib/platform';
+import {
+  ALL_SUPPORTED_LANGS,
+  downloadSelectedModels,
+  getPreferredLanguages,
+  setPreferredLanguages,
+  ESTIMATED_MODEL_SIZE_MB,
+} from './lib/mlkitModels';
 
 export function Library({
   onOpen,
@@ -240,6 +248,30 @@ export function Library({
 
 export function Welcome({ onDone, onSample }: { onDone: () => void; onSample: () => void }) {
   const [step, setStep] = useState(0);
+  const [prefLangs, setPrefLangs] = useState<Lang[]>(() => getPreferredLanguages());
+  const [dlBusy, setDlBusy] = useState(false);
+  const [dlMsg, setDlMsg] = useState<string | null>(null);
+
+  const togglePref = (l: Lang) => {
+    const next = prefLangs.includes(l) ? prefLangs.filter((x) => x !== l) : [...prefLangs, l];
+    setPrefLangs(next);
+    setPreferredLanguages(next);
+  };
+
+  const downloadChosen = async () => {
+    if (!prefLangs.length) return;
+    setDlBusy(true);
+    setDlMsg(null);
+    const res = await downloadSelectedModels(prefLangs);
+    const okCount = Object.values(res).filter(Boolean).length;
+    setDlBusy(false);
+    setDlMsg(
+      okCount === prefLangs.length
+        ? `✓ ${okCount} language pack${okCount > 1 ? 's' : ''} ready for offline use.`
+        : `Downloaded ${okCount}/${prefLangs.length}. Check connection or retry in Settings → Offline Language Packs.`,
+    );
+  };
+
   const steps = [
     {
       t: 'Keep your pen.',
@@ -247,6 +279,35 @@ export function Welcome({ onDone, onSample }: { onDone: () => void; onSample: ()
         <>
           <p>Scenoraa turns handwriting in <b>Malayalam</b>, <b>Tamil</b>, <b>Telugu</b>, <b>Kannada</b>, <b>Hindi</b>, <b>Odia</b>, or <b>English</b> into typed text in the same language, then lays it out as a proper screenplay.</p>
           <p className="muted">No translation. Write in your native language, get a formatted screenplay.</p>
+        </>
+      ),
+    },
+    {
+      t: 'Choose your writing languages',
+      b: (
+        <>
+          <p className="muted small">
+            Select the languages you write in.{isNativeApp() ? ' Download their offline packs (~20 MB each) so handwriting works anywhere without internet.' : ' You can switch languages anytime while writing.'}
+          </p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: 6, margin: '8px 0' }}>
+            {ALL_SUPPORTED_LANGS.map((l) => (
+              <label key={l} className="check" style={{ padding: '4px 6px', border: '1px solid var(--line)', borderRadius: 6 }}>
+                <input type="checkbox" checked={prefLangs.includes(l)} onChange={() => togglePref(l)} />
+                <span>
+                  <span lang={l}>{LANG_NATIVE[l]}</span> <span className="muted small">{LANG_LABEL[l]}</span>
+                  {isNativeApp() && <span className="muted small"> (~{ESTIMATED_MODEL_SIZE_MB[l]} MB)</span>}
+                </span>
+              </label>
+            ))}
+          </div>
+          {isNativeApp() && (
+            <div className="row" style={{ gap: 8, marginTop: 8, alignItems: 'center' }}>
+              <button type="button" className="gold" onClick={downloadChosen} disabled={dlBusy || prefLangs.length === 0}>
+                {dlBusy ? 'Downloading packs…' : `Download selected (${prefLangs.length})`}
+              </button>
+              {dlMsg && <span className="small muted">{dlMsg}</span>}
+            </div>
+          )}
         </>
       ),
     },

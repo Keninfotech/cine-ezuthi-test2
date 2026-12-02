@@ -8,6 +8,7 @@ import {
   calculateCER,
   calculateWER,
   runBenchmark,
+  summarizeBenchmark,
   type BenchmarkResult,
 } from '../lib/benchmark';
 import { pickRecognizer } from '../lib/recognizer';
@@ -31,7 +32,8 @@ export function BenchmarkDialog({ onClose }: { onClose: () => void }) {
   const startAutomated = async () => {
     setRunning(true);
     try {
-      const res = await runBenchmark(BENCHMARK_SAMPLES);
+      const allowOnline = settings.onlineRecognition === 'on';
+      const res = await runBenchmark(BENCHMARK_SAMPLES, undefined, allowOnline);
       setResults(res);
     } finally {
       setRunning(false);
@@ -43,7 +45,7 @@ export function BenchmarkDialog({ onClose }: { onClose: () => void }) {
     setCalibBusy(true);
     const t0 = performance.now();
     try {
-      const rec = await pickRecognizer(lang, true);
+      const rec = await pickRecognizer(lang, settings.onlineRecognition === 'on');
       const res = await rec.recognize(calibStrokes, lang, { width: 600, height: 200 });
       const top = res.candidates[0] ?? '';
       const latency = Math.round(performance.now() - t0);
@@ -59,9 +61,10 @@ export function BenchmarkDialog({ onClose }: { onClose: () => void }) {
     }
   };
 
-  const avgCer = results && results.length ? (results.reduce((a, b) => a + b.cer, 0) / results.length) * 100 : 0;
-  const avgWer = results && results.length ? (results.reduce((a, b) => a + b.wer, 0) / results.length) * 100 : 0;
-  const avgLat = results && results.length ? Math.round(results.reduce((a, b) => a + b.latencyMs, 0) / results.length) : 0;
+  const summary = results ? summarizeBenchmark(results) : null;
+  const avgCer = summary ? summary.averageCer * 100 : 0;
+  const avgWer = summary ? summary.averageWer * 100 : 0;
+  const avgLat = summary ? summary.averageLatencyMs : 0;
 
   return (
     <Modal title="Handwriting Recognition Benchmark & Calibration" onClose={onClose} wide>
@@ -114,10 +117,24 @@ export function BenchmarkDialog({ onClose }: { onClose: () => void }) {
                   <div className="lbl">Mean Latency</div>
                 </div>
                 <div className="metric-card">
+                  <div className="val">{summary?.medianLatencyMs ?? avgLat} / {summary?.p95LatencyMs ?? avgLat} ms</div>
+                  <div className="lbl">Median / P95 Latency</div>
+                </div>
+                <div className="metric-card">
+                  <div className="val">{((summary?.candidateAccuracy ?? 0) * 100).toFixed(0)}%</div>
+                  <div className="lbl">Candidate Accuracy</div>
+                </div>
+                <div className="metric-card">
                   <div className="val">{results.filter((r) => r.success).length} / {results.length}</div>
-                  <div className="lbl">Tests Passed</div>
+                  <div className="lbl">Tests Passed ({((summary?.failureRate ?? 0) * 100).toFixed(0)}% fail)</div>
                 </div>
               </div>
+              {summary && (
+                <p className="muted small" style={{ marginBottom: 10 }}>
+                  Cold-start: <b>{summary.coldStartLatencyMs} ms</b> · Warm avg: <b>{summary.warmAverageLatencyMs} ms</b>
+                  {summary.memoryUsedMb !== null && <> · JS Heap: <b>{summary.memoryUsedMb} MB</b></>}
+                </p>
+              )}
 
               <table className="benchmark-table">
                 <thead>

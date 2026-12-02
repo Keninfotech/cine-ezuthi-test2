@@ -1,67 +1,143 @@
 import { useEffect, useState } from 'react';
 import type { Lang } from '../lib/types';
-import { LANG_LABEL, LANG_NATIVE } from '../lib/types';
-import { MLKitDigitalInk, MLKIT_TAG } from '../native/mlkitInk';
-
-const LANGS: Lang[] = ['ml', 'ta', 'te', 'kn', 'hi', 'or', 'en'];
-type State = 'checking' | 'missing' | 'downloading' | 'ready' | 'error';
+import {
+  ALL_SUPPORTED_LANGS,
+  checkAllModels,
+  deleteModel,
+  downloadAllModels,
+  downloadModel,
+  downloadSelectedModels,
+  getModelStates,
+  getPreferredLanguages,
+  setPreferredLanguages,
+  subscribeModelStates,
+  totalDownloadedMb,
+  type LanguageModelInfo,
+} from '../lib/mlkitModels';
 
 /**
- * Installed tablet app only: the ML Kit handwriting model for each language (~20 MB) is
- * downloaded once over the internet; after that handwriting is recognised fully offline.
+ * Offline Language Packs manager for the installed iPad / Android tablet app.
+ * Uses official Google ML Kit RemoteModelManager via src/lib/mlkitModels.ts.
  */
 export function HandwritingModels() {
-  const [state, setState] = useState<Record<Lang, State>>(() => Object.fromEntries(LANGS.map((l) => [l, 'checking'])) as Record<Lang, State>);
-  const set = (l: Lang, st: State) => setState((cur) => ({ ...cur, [l]: st }));
+  const [states, setStates] = useState<Record<Lang, LanguageModelInfo>>(() => getModelStates());
+  const [selected, setSelected] = useState<Lang[]>(() => getPreferredLanguages());
+  const [isOnline, setIsOnline] = useState<boolean>(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
 
   useEffect(() => {
-    for (const l of LANGS) {
-      MLKitDigitalInk.isModelDownloaded({ lang: MLKIT_TAG[l] })
-        .then((r) => set(l, r.downloaded ? 'ready' : 'missing'))
-        .catch(() => set(l, 'error'));
-    }
+    const unsub = subscribeModelStates(setStates);
+    checkAllModels();
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      unsub();
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
   }, []);
 
-  const download = async (l: Lang) => {
-    set(l, 'downloading');
-    try {
-      const r = await MLKitDigitalInk.downloadModel({ lang: MLKIT_TAG[l] });
-      set(l, r.downloaded ? 'ready' : 'error');
-    } catch {
-      set(l, 'error');
+  const toggleSelect = (l: Lang) => {
+    const next = selected.includes(l) ? selected.filter((x) => x !== l) : [...selected, l];
+    setSelected(next);
+    setPreferredLanguages(next);
+  };
+
+  const renderStatus = (info: LanguageModelInfo) => {
+    switch (info.status) {
+      case 'ready':
+        return <span style={{ color: '#4ade80' }}>● Ready for offline use</span>;
+      case 'downloading':
+        return <span style={{ color: '#fbbf24' }}>◌ Downloading…</span>;
+      case 'checking':
+        return <span className="muted">Checking…</span>;
+      case 'offline_required':
+        return <span style={{ color: '#f87171' }}>○ Internet connection required</span>;
+      case 'error':
+        return <span style={{ color: '#f87171' }}>⚠ Download failed{info.error ? ` — ${info.error}` : ''}</span>;
+      default:
+        return <span className="muted">Not downloaded</span>;
     }
   };
 
-  const remove = async (l: Lang) => {
-    await MLKitDigitalInk.deleteModel({ lang: MLKIT_TAG[l] }).catch(() => null);
-    set(l, 'missing');
-  };
+  const anyDownloading = ALL_SUPPORTED_LANGS.some((l) => states[l]?.status === 'downloading');
+  const downloadedMb = totalDownloadedMb();
 
   return (
     <div className="hw-models">
-      <h4>Handwriting models (offline)</h4>
+      <h4>Offline Language Packs</h4>
       <p className="muted small">
-        Each language is downloaded once (about 20 MB, needs internet). After that, handwriting is read on this tablet with no
-        internet at all.
+        Download Google ML Kit handwriting models once (~20 MB per language). Once downloaded, handwriting recognition runs
+        100% offline on this device. {downloadedMb > 0 && <b>({downloadedMb} MB stored on device)</b>}
       </p>
-      {LANGS.map((l) => (
-        <div key={l} className="row" style={{ gap: 8, alignItems: 'center', margin: '4px 0' }}>
-          <span style={{ minWidth: 150 }}>
-            <span lang={l}>{LANG_NATIVE[l]}</span> <span className="muted small">{LANG_LABEL[l]}</span>
-          </span>
-          <span className="muted small" style={{ flex: 1 }}>
-            {state[l] === 'ready' ? '✓ Ready offline' : state[l] === 'downloading' ? 'Downloading…' : state[l] === 'checking' ? '…' : state[l] === 'error' ? 'Download failed — check the internet connection' : 'Not downloaded'}
-          </span>
-          {state[l] === 'ready' ? (
-            <button type="button" className="link" onClick={() => remove(l)}>Remove</button>
-          ) : (
-            <button type="button" onClick={() => download(l)} disabled={state[l] === 'downloading' || state[l] === 'checking'}>Download</button>
-          )}
-        </div>
-      ))}
-      <button type="button" className="gold" style={{ marginTop: 6 }} onClick={() => LANGS.forEach((l) => state[l] !== 'ready' && download(l))}>
-        Download all languages
-      </button>
+      {!isOnline && (
+        <p className="muted small" style={{ color: '#fbbf24', marginBottom: 8 }}>
+          Device is offline — already downloaded packs work normally. Connect to the internet to download new languages.
+        </p>
+      )}
+      {ALL_SUPPORTED_LANGS.map((l) => {
+        const info = states[l];
+        const isChecked = selected.includes(l);
+        return (
+          <div key={l} className="row" style={{ gap: 8, alignItems: 'center', margin: '6px 0', flexWrap: 'wrap' }}>
+            <input
+              type="checkbox"
+              checked={isChecked}
+              onChange={() => toggleSelect(l)}
+              aria-label={`Select ${info.englishName}`}
+            />
+            <span style={{ minWidth: 165 }}>
+              <span lang={l}>{info.nativeName}</span>{' '}
+              <span className="muted small">{info.englishName}</span>{' '}
+              <span className="muted small">(~{info.estimatedSizeMb} MB)</span>
+            </span>
+            <span className="small" style={{ flex: 1, minWidth: 150 }}>
+              {renderStatus(info)}
+            </span>
+            {info.status === 'ready' ? (
+              <button type="button" className="link danger" onClick={() => deleteModel(l)}>
+                Remove
+              </button>
+            ) : info.status === 'error' || info.status === 'offline_required' ? (
+              <button
+                type="button"
+                onClick={() => downloadModel(l)}
+                disabled={!isOnline}
+                title={!isOnline ? 'Connect to internet to retry' : 'Retry download'}
+              >
+                Retry
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => downloadModel(l)}
+                disabled={info.status === 'downloading' || info.status === 'checking' || !isOnline}
+              >
+                {info.status === 'downloading' ? 'Downloading…' : 'Download'}
+              </button>
+            )}
+          </div>
+        );
+      })}
+      <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+        <button
+          type="button"
+          className="primary"
+          disabled={anyDownloading || !isOnline || selected.length === 0}
+          onClick={() => downloadSelectedModels(selected)}
+        >
+          Download selected ({selected.length})
+        </button>
+        <button
+          type="button"
+          className="gold"
+          disabled={anyDownloading || !isOnline}
+          onClick={() => downloadAllModels()}
+        >
+          Download all languages
+        </button>
+      </div>
     </div>
   );
 }

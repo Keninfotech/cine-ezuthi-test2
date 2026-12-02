@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import type { ElementType, Lang, Script, Stroke } from '../lib/types';
 import type { ScriptOps } from './useScriptState';
-import { pickRecognizer } from '../lib/recognizer';
+import { ModelNotDownloadedError, pickRecognizer } from '../lib/recognizer';
+import { downloadModel } from '../lib/mlkitModels';
 import { isScratchOut, isScratchGesture, applyScratch, drawStrokes, stylusWidth, bbox, removeRanges } from '../lib/ink';
 import { wordBoxes, wordsUnder } from './textGeometry';
 import { devlog } from '../lib/devlog';
@@ -28,6 +29,8 @@ interface Props {
   lang: Lang;
   ops: ScriptOps;
   penOnly?: boolean;
+  autoCommitMs?: number;
+  onlineRecognition?: 'ask' | 'on' | 'off';
   onLanguageChange?: (l: Lang) => void;
   onExitTabletMode?: () => void;
 }
@@ -60,6 +63,8 @@ export function TabletPageWriter({
   script,
   lang,
   ops,
+  autoCommitMs = 900,
+  onlineRecognition = 'ask',
   onLanguageChange,
   onExitTabletMode,
 }: Props) {
@@ -69,6 +74,8 @@ export function TabletPageWriter({
   const [isConverting, setIsConverting] = useState(false);
   const [floatingCands, setFloatingCands] = useState<FloatingCandidates | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [missingModelLang, setMissingModelLang] = useState<Lang | null>(null);
+  const [downloadingModel, setDownloadingModel] = useState(false);
   const [inkMode, setInkModeState] = useState<InkMode>(loadMode);
   /** no Apple Pencil: let one finger write (two fingers still scroll) */
   const [fingerDraw, setFingerDrawState] = useState(() => {
@@ -98,6 +105,11 @@ export function TabletPageWriter({
   const livePointer = useRef<{ id: number; type: string }>({ id: -1, type: '' });
   const commitTimer = useRef<number | null>(null);
   const lastInsertedType = useRef<ElementType | 'heading'>('action');
+  const activeLangRef = useRef<Lang>(activeLang);
+  activeLangRef.current = activeLang;
+  const reqSeqRef = useRef(0);
+  const inFlightRef = useRef(false);
+  const pendingConvertRef = useRef(false);
 
   useEffect(() => {
     setActiveLang(lang);
@@ -243,8 +255,17 @@ export function TabletPageWriter({
     const pageEl = pageRef.current;
     if (!pageEl) return;
 
+    if (inFlightRef.current) {
+      pendingConvertRef.current = true;
+      return;
+    }
+
+    const targetLang = activeLangRef.current;
+    const reqId = ++reqSeqRef.current;
+    inFlightRef.current = true;
     setIsConverting(true);
     setStatusMsg('Reading handwriting…');
+    setMissingModelLang(null);
 
     try {
       let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -259,64 +280,6 @@ export function TabletPageWriter({
 
       const centerX = (minX + maxX) / 2;
       const centerY = (minY + maxY) / 2;
-
-      // Send the word as if it were written in its own box: page coordinates (hundreds or thousands
-      // of px down the page) outside the declared writing area make the recogniser misjudge size
-      // and position, which hurts accuracy badly for Indic scripts (vowel signs, dots, small loops).
-      const MARGIN = 24;
-      const local: Stroke[] = strokesToConvert.map((s) => ({
-        ...s,
-        points: s.points.map(([x, y, t]) => [x - minX + MARGIN, y - minY + MARGIN, t] as [number, number, number]),
-      }));
-      const rec = await pickRecognizer(activeLang, true);
-      const res = await rec.recognize(local, activeLang, {
-        width: Math.round(maxX - minX + MARGIN * 2),
-        height: Math.round(maxY - minY + MARGIN * 2),
-      });
-
-      const candidates = res.candidates;
-      const topText = (candidates[0] || '').trim();
-
-      if (!topText) {
-        setStatusMsg('Could not read — try writing slightly larger');
-        setTimeout(() => setStatusMsg(null), 2500);
-        strokesRef.current = [];
-        redraw();
-        setIsConverting(false);
-        return;
-      }
-
-      const pageRect = pageEl.getBoundingClientRect();
-      const contentWidth = Math.max(300, pageRect.width - 160);
-      const relX = Math.max(0, Math.min(1, (centerX - 96) / contentWidth));
-
-      let detectedType: ElementType | 'heading' = 'action';
-
-      if (lockedType !== 'auto') {
-        detectedType = lockedType;
-      } else {
-        if (SCENE_START.test(topText) || /^INT[\s.]/i.test(topText) || /^EXT[\s.]/i.test(topText)) {
-          detectedType = 'heading';
-        } else if (/(\b(to|fade out|cut to|fade in|dissolve to)\.?$)|(^fade out)/i.test(topText) || relX > 0.68) {
-          detectedType = 'transition';
-        } else if (/^\(.*\)$/.test(topText) || (topText.startsWith('(') && topText.endsWith(')'))) {
-          detectedType = 'parenthetical';
-        } else if (relX >= 0.28 && relX <= 0.60 && topText.length < 32 && !/[.,?!]/.test(topText)) {
-          detectedType = 'character';
-        } else if (relX >= 0.14 && relX <= 0.65 && (lastInsertedType.current === 'character' || lastInsertedType.current === 'parenthetical')) {
-          detectedType = 'dialogue';
-        } else {
-          detectedType = 'action';
-        }
-      }
-
-      let formattedText = topText;
-      if (detectedType === 'heading' || detectedType === 'character' || detectedType === 'transition') {
-        formattedText = topText.toUpperCase();
-      } else if (detectedType === 'parenthetical') {
-        if (!formattedText.startsWith('(')) formattedText = '(' + formattedText;
-        if (!formattedText.endsWith(')')) formattedText = formattedText + ')';
-      }
 
       const sceneEls = Array.from(pageEl.querySelectorAll<HTMLElement>('.scene'));
       let targetSceneId = script.scenes[0]?.id || '';
@@ -361,6 +324,69 @@ export function TabletPageWriter({
       }
 
       const targetScene = script.scenes.find((s) => s.id === targetSceneId);
+      const preContextText = targetBlockId && targetScene
+        ? (targetScene.blocks.find((b) => b.id === targetBlockId)?.text ?? '').slice(-40)
+        : '';
+
+      // Send the word as if it were written in its own box: page coordinates outside the declared
+      // writing area make the recogniser misjudge size and position.
+      const MARGIN = 24;
+      const local: Stroke[] = strokesToConvert.map((s) => ({
+        ...s,
+        points: s.points.map(([x, y, t]) => [x - minX + MARGIN, y - minY + MARGIN, t] as [number, number, number]),
+      }));
+      const rec = await pickRecognizer(targetLang, onlineRecognition === 'on');
+      const res = await rec.recognize(local, targetLang, {
+        width: Math.max(120, Math.round(maxX - minX + MARGIN * 2)),
+        height: Math.max(80, Math.round(maxY - minY + MARGIN * 2)),
+      }, preContextText);
+
+      // Stale-result protection: if language changed or request superseded, keep strokes intact
+      if (reqId !== reqSeqRef.current || activeLangRef.current !== targetLang) {
+        return;
+      }
+
+      const candidates = res.candidates;
+      const topText = (candidates[0] || '').trim();
+
+      if (!topText) {
+        // Never clear strokes when no recognition result is returned
+        setStatusMsg('Could not read — try writing slightly larger');
+        setTimeout(() => setStatusMsg(null), 2500);
+        return;
+      }
+
+      const pageRect = pageEl.getBoundingClientRect();
+      const contentWidth = Math.max(300, pageRect.width - 160);
+      const relX = Math.max(0, Math.min(1, (centerX - 96) / contentWidth));
+
+      let detectedType: ElementType | 'heading' = 'action';
+
+      if (lockedType !== 'auto') {
+        detectedType = lockedType;
+      } else {
+        if (SCENE_START.test(topText) || /^INT[\s.]/i.test(topText) || /^EXT[\s.]/i.test(topText)) {
+          detectedType = 'heading';
+        } else if (/(\b(to|fade out|cut to|fade in|dissolve to)\.?$)|(^fade out)/i.test(topText) || relX > 0.68) {
+          detectedType = 'transition';
+        } else if (/^\(.*\)$/.test(topText) || (topText.startsWith('(') && topText.endsWith(')'))) {
+          detectedType = 'parenthetical';
+        } else if (relX >= 0.28 && relX <= 0.60 && topText.length < 32 && !/[.,?!]/.test(topText)) {
+          detectedType = 'character';
+        } else if (relX >= 0.14 && relX <= 0.65 && (lastInsertedType.current === 'character' || lastInsertedType.current === 'parenthetical')) {
+          detectedType = 'dialogue';
+        } else {
+          detectedType = 'action';
+        }
+      }
+
+      let formattedText = topText;
+      if (detectedType === 'heading' || detectedType === 'character' || detectedType === 'transition') {
+        formattedText = topText.toUpperCase();
+      } else if (detectedType === 'parenthetical') {
+        if (!formattedText.startsWith('(')) formattedText = '(' + formattedText;
+        if (!formattedText.endsWith(')')) formattedText = formattedText + ')';
+      }
 
       if (detectedType === 'heading') {
         if (targetScene && (!targetScene.heading.trim() || wroteOverExisting)) {
@@ -392,7 +418,9 @@ export function TabletPageWriter({
         lastInsertedType.current = detectedType;
       }
 
-      strokesRef.current = [];
+      // Only remove the strokes that were actually recognized; preserve newly drawn strokes
+      const convertedSet = new Set(strokesToConvert);
+      strokesRef.current = strokesRef.current.filter((s) => !convertedSet.has(s));
       redraw();
 
       setFloatingCands({
@@ -410,22 +438,47 @@ export function TabletPageWriter({
       setStatusMsg(`✓ Converted directly as ${detectedType.toUpperCase()}`);
       setTimeout(() => setStatusMsg(null), 3000);
     } catch (err) {
-      devlog('convert-error', { msg: (err as Error).message });
-      setStatusMsg((err as Error).message || 'Recognition error');
-      setTimeout(() => setStatusMsg(null), 3500);
+      if (err instanceof ModelNotDownloadedError) {
+        setMissingModelLang(err.lang);
+        setStatusMsg(`Offline model missing for ${LANG_LABELS[err.lang]}`);
+      } else {
+        devlog('convert-error', { msg: (err as Error).message });
+        setStatusMsg((err as Error).message || 'Recognition error');
+        setTimeout(() => setStatusMsg(null), 3500);
+      }
     } finally {
+      inFlightRef.current = false;
       setIsConverting(false);
+      if (pendingConvertRef.current) {
+        pendingConvertRef.current = false;
+        if (strokesRef.current.length > 0) void convertStrokesToScreenplay([...strokesRef.current]);
+      }
     }
-  }, [activeLang, lockedType, ops, pageRef, redraw, script.scenes]);
+  }, [lockedType, onlineRecognition, ops, pageRef, redraw, script.scenes]);
+
+  const handleQuickDownload = async (l: Lang) => {
+    setDownloadingModel(true);
+    const ok = await downloadModel(l);
+    setDownloadingModel(false);
+    if (ok) {
+      setMissingModelLang(null);
+      setStatusMsg(`✓ ${LANG_LABELS[l]} ready offline`);
+      setTimeout(() => setStatusMsg(null), 2500);
+      if (strokesRef.current.length > 0) void convertStrokesToScreenplay([...strokesRef.current]);
+    } else {
+      setStatusMsg(`Could not download ${LANG_LABELS[l]} model`);
+    }
+  };
 
   const scheduleCommit = useCallback(() => {
     if (commitTimer.current) clearTimeout(commitTimer.current);
+    if (autoCommitMs <= 0) return;
     commitTimer.current = window.setTimeout(() => {
       if (strokesRef.current.length > 0) {
         convertStrokesToScreenplay([...strokesRef.current]);
       }
-    }, 950);
-  }, [convertStrokesToScreenplay]);
+    }, autoCommitMs);
+  }, [autoCommitMs, convertStrokesToScreenplay]);
 
   // Attach pointer events to page element so Apple Pencil writes anywhere on page,
   // while finger touches scroll and mouse clicks pass through cleanly.
@@ -769,6 +822,43 @@ export function TabletPageWriter({
 
         {isConverting && <span style={{ color: '#D5A64A', fontSize: 12 }}>Reading…</span>}
         {statusMsg && !isConverting && <span style={{ color: '#82AAFF', fontSize: 12 }}>{statusMsg}</span>}
+        {missingModelLang && !isConverting && (
+          <button
+            type="button"
+            onClick={() => handleQuickDownload(missingModelLang)}
+            disabled={downloadingModel}
+            style={{
+              background: '#D5A64A',
+              color: '#14151D',
+              border: 'none',
+              borderRadius: 10,
+              padding: '2px 8px',
+              fontSize: 11,
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            {downloadingModel ? 'Downloading…' : `Download ${LANG_LABELS[missingModelLang]}`}
+          </button>
+        )}
+        {autoCommitMs === 0 && strokesRef.current.length > 0 && !isConverting && (
+          <button
+            type="button"
+            onClick={() => convertStrokesToScreenplay([...strokesRef.current])}
+            style={{
+              background: '#496FAF',
+              color: '#fff',
+              border: 'none',
+              borderRadius: 10,
+              padding: '2px 8px',
+              fontSize: 11,
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            Convert
+          </button>
+        )}
 
         <button
           type="button"
